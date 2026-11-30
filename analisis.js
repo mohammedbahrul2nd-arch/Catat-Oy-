@@ -1,0 +1,322 @@
+/* ANALISIS CATATAN (tanpa API, murni aturan kata).
+   1) analisisHP  : membaca kalimat hutang/piutang -> arah (utang/piutang), pihak, nominal, akun.
+   2) periksaCatatan : mencari informasi yang KURANG (pihak, nominal, kurs, tenor, tujuan tabungan, ...).
+   3) hpCek       : pemeriksa silang CSV dari AI terhadap catatan asli (dipakai saat impor).
+   4) UJI         : daftar kalimat uji; dipakai tombol "Uji kalimat" di tab Hutang dan tes Node. */
+(function(G){
+'use strict';
+const FP=new Set(['saya','aku','gue','gw','gua','ku','aq','kami','kita']);
+const KRB=new Set(['teman','temen','kawan','sahabat','kakak','kak','adik','abang','bang','mas','mbak','ayah','bapak','ibu','mama','papa','paman','om','bibi','tante','sepupu','tetangga','rekan','kolega','bos','atasan','pacar','istri','suami','anak','nenek','kakek','mertua','keponakan']);
+const STOP=new Set((', dari dr ke kepada pada sama ama oleh untuk utk buat dengan dgn yang dan lalu kemudian karena sebesar seharga senilai sejumlah sebanyak '+
+ 'dibayar dibayarkan diterima diambil dipotong secara via lewat pakai memakai menggunakan cash tunai kas transfer tf qris bank rekening ewallet e-wallet dompet digital '+
+ 'uang duit rupiah rp sebagai keperluan hari ini tadi kemarin pagi siang sore malam besok telah sudah sedang akan mau ingin baru lagi sempat pernah juga ya nih deh dong '+
+ 'mencatat catat bahwa tersebut itu sebagian seluruh semua lunas cicilan angsuran pinjaman utang hutang piutang utangnya hutangnya pelunasan pembayaran pengembalian bayaran talangan '+
+ 'minggu bulan tanggal tgl jam pukul di dalam saat ketika setelah sebelum kembali balik lama kini sekarang sebuah satu sejumlah').split(' '));
+const AKUNW=new Set(['kas','tunai','cash','kontan','bank','rekening','transfer','tf','qris','ewallet','e-wallet','gopay','ovo','shopeepay','linkaja','debit','atm','mbanking','m-banking','wallet']);
+const R_LEND=/^(meminjamkan|minjamkan|pinjamkan|meminjami|minjami|pinjami|minjemin|minjamin|meminjemin|pinjemin|pinjamin|meminjamin|menghutangi|menghutangkan|mengutangi|mengutangkan|ngutangin|ngutangi|ngutangkan|ngehutangin|menalangi|menalangkan|nalangin|nalangi|talangin|talangi)$/;
+const R_BORROW=/^(meminjam|minjam|pinjam|pinjem|meminjem|minjem|berutang|berhutang|ngutang|ngehutang|mengutang|menghutang)$/;
+const R_PASREC=/^(dipinjami|dipinjamkan|dipinjemin|dipinjamin|diutangi|diutangkan|dihutangi|ditalangi|ditalangkan|ditalangin|diutangin|dihutangin)$/;
+const R_PASBOR=/^(dipinjam|dipinjem|diutang|dihutang)$/;
+const R_PAY=/^(membayar|bayar|melunasi|lunasi|melunasin|lunasin|mencicil|cicil|menyicil|nyicil|membayarkan|bayarkan|mengembalikan|kembalikan|balikin|membalikin|ngembaliin|mengembaliin|menebus|tebus)$/;
+const R_RET=/^(mengembalikan|kembalikan|balikin|membalikin|ngembaliin|mengembaliin)$/;
+const R_PASPAID=/^(dibayar|dibayarkan|dikembalikan|dilunasi|dibalikin|dicicil)$/;
+const R_RECV=/^(menerima|terima|diterima|mendapat|mendapatkan|dapat|dapet)$/;
+const R_GIVE_A=/^(memberi|memberikan|ngasih|kasih|mengasih|mengasihkan|ngasi)$/;
+const R_GIVE_P=/^(diberi|diberikan|dikasih|dikasi)$/;
+const LOANW=/(pinjam|minjam|pinjem|minjem|utang|hutang|piutang|talang|nalang)/;
+const isVerb=w=>R_LEND.test(w)||R_BORROW.test(w)||R_PASREC.test(w)||R_PASBOR.test(w)||R_PAY.test(w)||R_PASPAID.test(w)||R_RECV.test(w)||R_GIVE_A.test(w)||R_GIVE_P.test(w);
+const tcN=s=>String(s).trim().replace(/\s+/g,' ').split(' ').map(w=>w?w[0].toUpperCase()+w.slice(1).toLowerCase():w).join(' ');
+const rpf=n=>'Rp'+Math.abs(Math.round(n)).toLocaleString('id-ID');
+const K_=()=>(typeof K!=='undefined'?K:{nama:{},tabungan:{},jurnal:[],inbox:[]});
+
+/* ---------- nominal ---------- */
+const MULT={k:1e3,rb:1e3,ribu:1e3,rebu:1e3,jt:1e6,juta:1e6,miliar:1e9,milyar:1e9};
+const RE_NOM=/(rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d+)?)(?:\s*(k|rb|ribu|rebu|jt|juta|miliar|milyar)(?![a-z0-9]))?/gi;
+function nominal(t){const out=[];let m;RE_NOM.lastIndex=0;
+ while((m=RE_NOM.exec(t))){const rp=!!m[1],num=m[2],un=(m[3]||'').toLowerCase(),i=m.index,j=i+m[0].length;
+  const pre=t.slice(Math.max(0,i-14),i).toLowerCase(),post=t.slice(j,j+14).toLowerCase(),c0=t[i-1],c1=t[j];
+  if(!rp&&!un){
+   if(/(bank|wallet|dompet|nomor|no\.?|tanggal|tgl|ke-?|kode|id|rekening)\s*$/.test(pre))continue;
+   if(/^\s*(bulan|bln|hari|minggu|tahun|kali|x\b|kg|gram|gr\b|liter|lt\b|buah|pcs|biji|orang|%|persen|usd|sgd|eur|jpy|myr|aud|gbp|cny|sar|krw|thb|hkd|chf|inr|desember|januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|jam|menit)/.test(post))continue;
+   if(/[-\/]/.test(c0||'')||/[-\/]/.test(c1||''))continue;}
+  else if(!rp&&un&&/^\s*(usd|sgd|eur|jpy|myr)/.test(post))continue;
+  let v;
+  if(un){let n=num;if(/^\d{1,3}([.,]\d{3})+$/.test(n)&&!/[.,]\d{1,2}$/.test(n))n=n.replace(/[.,]/g,'');else n=n.replace(',','.');v=parseFloat(n)*MULT[un]}
+  else if(/^\d{1,3}([.,]\d{3})+(,\d{1,2})?$/.test(num))v=parseInt(num.replace(/,\d{1,2}$/,'').replace(/[.,]/g,''),10);
+  else if(/^\d+$/.test(num))v=parseInt(num,10);
+  else continue;
+  if(!isFinite(v)||v<=0)continue;
+  out.push({v:Math.round(v),i,j,kecil:!rp&&!un&&v<1000})}
+ return out}
+const NW={nol:0,satu:1,dua:2,tiga:3,empat:4,lima:5,enam:6,tujuh:7,delapan:8,sembilan:9,setengah:.5};
+function angkaKata(tok){ // kembalikan {v,from,to} untuk deretan kata bilangan yang memuat ribu/juta/ratus
+ const isN=w=>w in NW||/^(se(puluh|belas|ratus|ribu|juta|miliar)|sepuluh|sebelas|belas|puluh|ratus|ribu|juta|miliar)$/.test(w);
+ for(let a=0;a<tok.length;a++){if(!isN(tok[a].w))continue;let b=a;while(b+1<tok.length&&(isN(tok[b+1].w)))b++;
+  let tot=0,ch=0,last=0,unit=false;
+  for(let k=a;k<=b;k++){const w=tok[k].w;
+   if(w in NW)last=NW[w];
+   else if(w=='sepuluh')ch+=10;else if(w=='sebelas')ch+=11;
+   else if(w=='belas'){ch+=10+last;last=0}
+   else if(w=='puluh'){ch+=(last||1)*10;last=0}else if(w=='sepuluh')ch+=10;
+   else if(w=='seratus'){ch+=100}else if(w=='ratus'){ch+=(last||1)*100;last=0}
+   else if(w=='seribu'){tot+=1000;unit=true}else if(w=='ribu'){tot+=((ch+last)||1)*1e3;ch=0;last=0;unit=true}
+   else if(w=='sejuta'){tot+=1e6;unit=true}else if(w=='juta'){tot+=((ch+last)||1)*1e6;ch=0;last=0;unit=true}
+   else if(w=='semiliar'){tot+=1e9;unit=true}else if(w=='miliar'){tot+=((ch+last)||1)*1e9;ch=0;last=0;unit=true}
+   else if(w=='sepuluh')ch+=10;}
+  tot+=ch+last;
+  if((unit||tot>=100)&&tot>=100)return{v:Math.round(tot),from:a,to:b};
+  a=b}
+ return null}
+
+/* ---------- akun ---------- */
+const SLOT_=['1-110','1-111','1-112','1-113','1-114','1-120','1-121','1-122'];
+const esk=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+function akunTerdeteksi(low){const f=[],add=(c,e)=>{if(!f.some(x=>x[0]==c))f.push([c,e])},nm=K_().nama||{};
+ Object.entries(nm).forEach(([c,n])=>{const x=String(n).toLowerCase();if(x&&new RegExp('(^|[^a-z0-9])'+esk(x)+'([^a-z0-9]|$)').test(low))add(c,1)});
+ for(const m of low.matchAll(/\bbank\s*([1-5])\b/g))add(SLOT_[+m[1]-1],1);
+ for(const m of low.matchAll(/\be-?wallet\s*([1-3])\b/g))add(SLOT_[4+ +m[1]],1);
+ if(/\b(kas|tunai|cash|kontan)\b/.test(low))add('1-100',1);
+ if(/\b(gopay|ovo|shopeepay|linkaja|e-?wallet|dompet digital)\b/.test(low)&&!f.some(x=>/^1-12/.test(x[0])))add('1-120',1);
+ if(/\b(transfer|tf|rekening|qris|debit|atm|m-?banking|bank)\b/.test(low)&&!f.some(x=>/^1-11/.test(x[0])))add('1-110',1);
+ return f}
+
+/* ---------- tokenisasi & nama ---------- */
+const token=s=>s.replace(/[,;:()!?]/g,' , ').split(/[\s"“”]+/).map(x=>x.replace(/^[.\-]+|[.\-]+$/g,'')).filter(Boolean).map(o=>({o,w:o.toLowerCase()}));
+let AKUNX=new Set();
+const isStop=w=>STOP.has(w)||w=='#n'||/^\d+$/.test(w)||isVerb(w)||AKUNW.has(w)||AKUNX.has(w)||FP.has(w);
+function namaFrase(tok,i,maks){maks=maks||4;const out=[];
+ for(let k=i;k<tok.length&&out.length<maks;k++){const w=tok[k].w;
+  if(KRB.has(w)&&tok[k+1]&&FP.has(tok[k+1].w)){const r=namaFrase(tok,k+2,maks);return r.length?r:[tok[k].o]}
+  if(isStop(w))break;out.push(tok[k].o)}
+ return out}
+function prep(tok,set,from){for(let i=from;i<tok.length;i++){if(!set.has(tok[i].w))continue;const n=tok[i+1];if(!n)continue;
+  if(FP.has(n.w))return{fp:true,idx:i};const nm=namaFrase(tok,i+1);if(nm.length)return{nama:tcN(nm.join(' ')),idx:i}}
+ return null}
+function langsung(tok,i){const skip=new Set(['uang','duit','dana','sebesar','senilai','sejumlah','#n','rp','rupiah','pinjaman','pinjam','utang','hutang','talangan']);
+ let k=i;while(k<tok.length&&skip.has(tok[k].w))k++;
+ if(!tok[k])return null;if(FP.has(tok[k].w))return{fp:true};const nm=namaFrase(tok,k);return nm.length?{nama:tcN(nm.join(' '))}:null}
+function subjek(tok,vi){const pre=tok.slice(0,vi);
+ for(let k=0;k<pre.length;k++){const w=pre[k].w;
+  if(FP.has(w)&&!(k>0&&KRB.has(pre[k-1].w)))return{me:true,implisit:false};
+  if(STOP.has(w)||w=='#n'||/^\d+$/.test(w)||AKUNW.has(w)||AKUNX.has(w))continue;
+  const nm=namaFrase(pre,k);if(nm.length)return{me:false,nama:tcN(nm.join(' '))};}
+ return{me:true,implisit:true}}
+function cariVerba(tok,low){const loan=LOANW.test(low);
+ for(let i=0;i<tok.length;i++){const w=tok[i].w,nx=tok.slice(i+1,i+4).map(t=>t.w);
+  if(R_LEND.test(w))return{k:'L',i};
+  if(R_PASREC.test(w))return{k:'PR',i};
+  if(R_PASBOR.test(w))return{k:'PB',i};
+  if(R_GIVE_A.test(w)&&nx.some(x=>/^(pinjam|pinjaman|utang|hutang|talangan)$/.test(x)))return{k:'L',i,give:true};
+  if(R_GIVE_P.test(w)&&nx.some(x=>/^(pinjam|pinjaman|utang|hutang|talangan)$/.test(x)))return{k:'PR',i};
+  if(R_PAY.test(w)&&(loan||R_RET.test(w)))return{k:'Y',i};
+  if(R_PASPAID.test(w)&&(loan||/dikembalikan|dibalikin/.test(w)))return{k:'PY',i};
+  if(R_RECV.test(w)){const win=nx.join(' ');
+   if(/pembayaran|pelunasan|pengembalian|bayaran|cicilan|angsuran/.test(win))return{k:'TP',i};
+   if(/pinjaman|utang|hutang|talangan/.test(win))return{k:'U',i,recv:true}}
+  if(R_BORROW.test(w))return{k:'B',i}}
+ let j=tok.findIndex(t=>/^(utang|hutang)$/.test(t.w));if(j>=0)return{k:'B',i:j,nomina:true};
+ j=tok.findIndex(t=>t.w=='pinjaman');if(j>=0)return{k:'B',i:j,nomina:true};
+ j=tok.findIndex(t=>t.w=='piutang');if(j>=0)return{k:'PI',i:j};
+ return null}
+
+const LABEL={U:'UTANG BARU (uang masuk ke Anda)',P:'PIUTANG BARU (uang keluar dari Anda)',BU:'BAYAR UTANG (uang keluar dari Anda)',TP:'TERIMA PELUNASAN PIUTANG (uang masuk ke Anda)',UL:'UTANG LAMA (sudah ada sebelum pencatatan)',PL:'PIUTANG LAMA (sudah ada sebelum pencatatan)',BK:'BELANJA BERUTANG (tidak ada uang keluar)'};
+const KET={U:'Pinjam Dari ',P:'Pinjamkan Ke ',BU:'Bayar Utang Ke ',TP:'Terima Piutang Dari ',UL:'Utang Lama ',PL:'Piutang Lama ',BK:'Beli Dengan Utang Ke '};
+const FLIP={U:'P',P:'U',BU:'TP',TP:'BU',UL:'PL',PL:'UL',BK:'BK'};
+const jur=(j,A)=>({U:[A,'2-110'],P:['1-130',A],BU:['2-110',A],TP:[A,'1-130'],UL:['3-100','2-110'],PL:['1-130','3-100'],BK:[null,'2-110']})[j];
+const lawan=(a,b)=>{if(!a||!b)return true;const x=a.toLowerCase(),y=b.toLowerCase();return x==y||x.split(' ').every(t=>y.includes(t))||y.split(' ').every(t=>x.includes(t))};
+function cocokPihak(n,known){if(!n)return n;const k=(known||[]).find(x=>x.toLowerCase()==n.toLowerCase())||(known||[]).find(x=>lawan(x,n)&&Math.min(x.length,n.length)>=3);return k||n}
+
+/* ---------- inti: analisisHP ---------- */
+function analisisHP(teks,opt){opt=opt||{};const t=String(teks||'').trim();if(!t)return null;
+ if(/\(kode T-\d{6}-\d{3}\)/.test(t))return null;
+ const low=t.toLowerCase();
+ AKUNX=new Set();Object.values(K_().nama||{}).forEach(n=>String(n).toLowerCase().split(/\s+/).forEach(w=>w&&AKUNX.add(w)));
+ const known=opt.known||[];
+ // gerbang: harus ada kata hutang/piutang, atau kata "kembali" + nama pihak yang sudah dikenal
+ let ok=LOANW.test(low);
+ if(!ok&&/\b(mengembalikan|kembalikan|balikin|ngembaliin|dikembalikan|dibalikin)\b/.test(low)&&known.some(k=>new RegExp('\\b'+esk(k.toLowerCase())+'\\b').test(low)))ok=true;
+ if(!ok)return null;
+ if(/kartu kredit|paylater|pay later|kredivo|akulaku/.test(low)&&!/(pinjam|minjam|piutang)/.test(low))return null;
+ const nom=nominal(t);let s='',p=0;nom.forEach(n=>{s+=t.slice(p,n.i)+' #N ';p=n.j});s+=t.slice(p);
+ let tok=token(s),jml=nom.length?nom[0].v:0,kecil=nom.length?nom[0].kecil:false,multi=new Set(nom.map(n=>n.v)).size>1;
+ if(!nom.length){const ak=angkaKata(tok);if(ak){jml=ak.v;tok.splice(ak.from,ak.to-ak.from+1,{o:'#N',w:'#n'})}}
+ // kata kerja uang? tanpa nominal dan tanpa kata uang -> bukan transaksi uang (mis. "meminjam buku")
+ if(!jml&&!/(uang|duit|rp|rupiah|cash|tunai|dana)/.test(low))return null;
+ const R={teks:t,jumlah:jml,kecil,tanya:[],asumsi:[],yakin:'tinggi',alasan:'',pihak:'',jenis:null};
+ const ac=akunTerdeteksi(low);
+ if(ac.length)R.akun=ac[0][0],R.akunEks=true;else{R.akun='1-100';R.akunEks=false}
+ if(ac.length>1)R.asumsi.push('Lebih dari satu akun disebut; dipakai '+ac[0][0]+'.');
+ if(!jml)R.tanya.push('Berapa nominalnya? Catatan tidak memuat angka.');
+ else if(kecil)R.tanya.push('Nominal '+jml+' sangat kecil: maksudnya Rp'+jml+' atau Rp'+jml+'.000 / '+jml+'rb?');
+ if(multi)R.tanya.push('Ada lebih dari satu nominal di catatan; yang dipakai '+rpf(jml)+'. Benar?');
+ const selesai=()=>{
+  const manual=()=>{R.tanya=R.tanya.filter(q=>!/arah|tampaknya antara/i.test(q));R.yakin='tinggi'};
+  if(R.jenis&&opt.jenis&&FLIP[R.jenis]==opt.jenis&&opt.jenis!=R.jenis){R.jenis=opt.jenis;R.alasan+=' [arah dibalik manual oleh pengguna]';manual()}
+  else if(opt.jenis&&!R.jenis){R.jenis=opt.jenis;R.alasan+='[arah dipilih manual oleh pengguna]';manual()}
+  if(R.jenis){R.label=LABEL[R.jenis];const d=jur(R.jenis,R.akun);R.debit=d[0];R.kredit=d[1];
+   if(R.jenis=='UL'||R.jenis=='PL'||R.jenis=='BK'){R.akunEks=false;R.akun=''}
+   R.pihak=cocokPihak(R.pihak,known);R.ket=KET[R.jenis]+(R.pihak||'')}
+  if(R.jenis&&!R.pihak)R.tanya.push(({U:'Siapa yang meminjamkan uang ini? Catatan tidak menyebut nama pihak.',P:'Kepada siapa uang ini dipinjamkan? Catatan tidak menyebut nama pihak.',BU:'Utang ke siapa yang dibayar? Catatan tidak menyebut nama pihak.',TP:'Siapa yang membayar piutang ini? Catatan tidak menyebut nama pihak.',UL:'Utang lama ke siapa?',PL:'Piutang lama dari siapa?',BK:'Belanja ini berutang/ditalangi siapa? Catatan tidak menyebut nama pihak.'})[R.jenis]);
+  if(R.jenis&&R.jenis!='UL'&&R.jenis!='PL'&&R.jenis!='BK'&&!R.akunEks)R.asumsi.push('Akun tidak disebut: dianggap kas tunai (1-100).');
+  if(!R.jenis)R.yakin='rendah';else if(R.yakin=='tinggi'&&R.tanya.some(q=>/arah|maksud/i.test(q)))R.yakin='rendah';
+  if(R.pihak&&known.length&&opt.S){const key=({U:'U',BU:'U',P:'P',TP:'P'})[R.jenis]+'|'+R.pihak;
+   const sisa=opt.S[key]||0,add=({U:1,P:1,BU:-1,TP:-1})[R.jenis];if(add){R.sebelum=sisa;R.sesudah=sisa+add*jml;if(R.sesudah<0&&jml)R.tanya.push('Pelunasan '+rpf(jml)+' melebihi sisa '+(R.jenis=='BU'?'utang':'piutang')+' '+R.pihak+' ('+rpf(sisa)+'). Nominal atau arahnya benar?')}}
+  else if(R.pihak&&opt.S){const key=({U:'U',BU:'U',P:'P',TP:'P'})[R.jenis]+'|'+R.pihak;const add=({U:1,P:1,BU:-1,TP:-1})[R.jenis];if(add){const sisa=opt.S[key]||0;R.sebelum=sisa;R.sesudah=sisa+add*jml;if(R.sesudah<0&&jml)R.tanya.push('Pelunasan '+rpf(jml)+' melebihi sisa '+(R.jenis=='BU'?'utang':'piutang')+' '+R.pihak+' ('+rpf(sisa)+'). Nominal atau arahnya benar?')}}
+  return R};
+ // utang/piutang LAMA
+ if(/\b(lama|sudah ada sebelum|sebelum pencatatan|sebelum aplikasi|saldo awal)\b/.test(low)&&/(utang|hutang|piutang)/.test(low)){
+  R.jenis=/piutang/.test(low)?'PL':'UL';const pp=prep(tok,new Set(['ke','dari','kepada','pada','oleh']),0);R.pihak=pp&&pp.nama?pp.nama:'';
+  R.alasan='Kata "lama / sudah ada sebelum pencatatan" + '+(R.jenis=='PL'?'piutang':'utang')+': saldo lama, tidak ada uang kas yang bergerak.';return selesai()}
+ if(/punya\s+(utang|hutang|piutang)|ada\s+(utang|hutang|piutang)/.test(low)&&!cariVerba(tok,low)){
+  R.tanya.push('Apakah ini utang/piutang baru (ada uang yang bergerak) atau saldo lama yang sudah ada sebelum pencatatan?');return selesai()}
+ const v=cariVerba(tok,low);
+ if(!v){R.tanya.push('Arah tidak jelas: apakah Anda yang berutang (uang masuk) atau yang memberi pinjaman (uang keluar)? Gunakan kata seperti "meminjam dari ..." atau "meminjamkan ke ...".');return selesai()}
+ const sj=subjek(tok,v.i),verb=tok[v.i].o.toLowerCase(),nama=sj.me?'Anda':sj.nama;
+ const A=(x,y)=>{R.jenis=x;R.alasan=y};
+ const SDR=new Set(['dari','dr']),SKE=new Set(['ke','kepada','pada','untuk','utk','buat']),SAG=new Set(['oleh','sama','ama','dari']);
+ const bi=tok.findIndex(t=>/^(membeli|beli|belanja|berbelanja|memesan|pesan|jajan)$/.test(t.w));
+ if(bi>=0&&bi<v.i&&(v.k=='B'||v.k=='PR')){ // belanja yang dibayar utang / ditalangi orang
+  const ag=prep(tok,new Set(['ke','dari','oleh','sama','ama','kepada','pada']),v.i+1);
+  A('BK','Ada kata belanja ("'+tok[bi].o+'") + "'+verb+'": barang dibeli dengan utang/ditalangi, tidak ada uang keluar. Debit akun Beban, Kredit 2-110.');R.pihak=ag&&ag.nama||'';R.akunEks=true}
+ else if(v.nomina){ // "utang/hutang/pinjaman ..." tanpa kata kerja
+  const nn=tok[v.i].w,d=prep(tok,SDR,v.i+1),k=prep(tok,new Set(['ke','kepada','pada','sama','ama']),v.i+1);
+  if(sj.me&&d&&d.nama){A('U','Kata benda "'+tok[v.i].o+' dari '+d.nama+'" tanpa subjek = Anda menerima pinjaman dari '+d.nama+'.');R.pihak=d.nama}
+  else if(sj.me&&k&&k.nama){if(nn=='pinjaman'){A('P','"pinjaman ke/kepada '+k.nama+'" = pinjaman diberikan kepada '+k.nama+'.')}else{A('U','Kata "'+tok[v.i].o+' ke '+k.nama+'" tanpa subjek = Anda berutang ke '+k.nama+'.')}R.pihak=k.nama}
+  else if(!sj.me&&sj.nama&&!(d&&d.nama)&&!(k&&k.nama)&&/^(utang|hutang)$/.test(nn)&&/^\s*$/.test('')){A('P','"'+sj.nama+' '+tok[v.i].o+'" = '+sj.nama+' berutang kepada Anda.');R.pihak=sj.nama;R.yakin='rendah';R.tanya.push('Arah tidak pasti: apakah '+sj.nama+' berutang kepada Anda (uang keluar dari Anda) atau Anda yang berutang kepada '+sj.nama+'?')}
+  else{R.jenis=null;R.pihak=(d&&d.nama)||(k&&k.nama)||(!sj.me&&sj.nama)||'';R.tanya.push('Arah tidak jelas: apakah Anda yang berutang ('+(R.pihak||'...')+' meminjamkan ke Anda, uang masuk) atau '+(R.pihak||'...')+' yang berutang ke Anda (uang keluar)?')}}
+ else if(v.k=='L'){ // pelaku memberi pinjaman
+  const rec=prep(tok,SKE,v.i+1)||langsung(tok,v.i+1);
+  if(sj.me){A('P','"'+verb+'" dengan pelaku '+(sj.implisit?'Anda (tanpa subjek)':'Anda')+' = Anda memberi pinjaman.');R.pihak=rec&&rec.nama||'';if(rec&&rec.fp){R.tanya.push('Anda meminjamkan ke diri sendiri? Periksa kalimatnya.');R.jenis=null}}
+  else{ if(rec&&rec.nama&&!rec.fp){R.tanya.push('Catatan ini tampaknya antara '+sj.nama+' dan '+rec.nama+', tanpa Anda. Apakah Anda terlibat?');R.alasan='Pelaku "'+sj.nama+'" meminjamkan ke "'+rec.nama+'".';R.pihak=sj.nama;R.yakin='rendah'}
+   else{A('U','"'+verb+'" dengan pelaku '+sj.nama+' = '+sj.nama+' memberi pinjaman kepada Anda.');R.pihak=sj.nama;if(!rec)R.asumsi.push('Penerima tidak disebut: dianggap Anda.')}}}
+ else if(v.k=='B'){ // pelaku meminjam
+  const frm=prep(tok,new Set(['dari','dr','ke','kepada','pada','sama','ama']),v.i+1);
+  if(sj.me){A('U','"'+verb+'" dengan pelaku '+(sj.implisit?'Anda (tanpa subjek)':'Anda')+' = Anda meminjam'+(frm&&frm.nama?' dari '+frm.nama:'')+'.'+(frm&&tok[frm.idx].w=='ke'&&/^(meminjam|minjam|pinjam|pinjem|meminjem|minjem)$/.test(tok[v.i].w)?' ("pinjam ke X" berarti meminjam DARI X.)':''));R.pihak=frm&&frm.nama||'';if(frm&&frm.fp){R.tanya.push('Anda meminjam dari diri sendiri? Periksa kalimatnya.');R.jenis=null}}
+  else{ if(frm&&frm.nama&&!frm.fp){R.tanya.push('Catatan ini tampaknya antara '+sj.nama+' dan '+frm.nama+', tanpa Anda. Apakah Anda terlibat?');R.alasan='Pelaku "'+sj.nama+'" meminjam dari "'+frm.nama+'".';R.pihak=sj.nama;R.yakin='rendah'}
+   else{A('P','"'+verb+'" dengan pelaku '+sj.nama+' = '+sj.nama+' meminjam dari Anda.');R.pihak=sj.nama;if(!frm)R.asumsi.push('Pemberi pinjaman tidak disebut: dianggap Anda.')}}}
+ else if(v.k=='PR'){ // pasif: Anda dipinjami
+  const ag=prep(tok,SAG,v.i+1)||langsung(tok,v.i+1),ke=prep(tok,SKE,v.i+1);
+  if(ke&&ke.nama&&!ag){A('P','Kalimat pasif "'+verb+' ke '+ke.nama+'" = uang Anda dipinjamkan kepada '+ke.nama+'.');R.pihak=ke.nama}
+  else if(ag&&ag.nama){A('U','Kalimat pasif "'+verb+'" dengan pemberi '+ag.nama+' = Anda dipinjami '+ag.nama+'.');R.pihak=ag.nama;if(!sj.me&&sj.nama){R.tanya.push('Subjek "'+sj.nama+'" ikut disebut. Apakah Anda yang dipinjami?')}}
+  else if(!sj.me&&sj.nama){A('P','Kalimat pasif: "'+sj.nama+'" dipinjami/ditalangi, pemberinya tidak disebut (dianggap Anda).');R.pihak=sj.nama;R.yakin='rendah';R.tanya.push('Arah tidak jelas: '+sj.nama+' dipinjami oleh siapa? Apakah Anda yang meminjamkan ke '+sj.nama+'?')}
+  else{A('U','Kalimat pasif "'+verb+'" = Anda dipinjami.')}}
+ else if(v.k=='PB'){ // pasif: uang dipinjam orang
+  const ag=prep(tok,new Set(['oleh','sama','ama']),v.i+1)||langsung(tok,v.i+1);
+  if(ag&&ag.nama){A('P','Kalimat pasif "'+verb+' '+ag.nama+'" = '+ag.nama+' meminjam dari Anda.');R.pihak=ag.nama}
+  else if(!sj.me&&sj.nama&&false){}
+  else{A('P','Kalimat pasif "'+verb+'" = uang Anda dipinjam orang lain.')}}
+ else if(v.k=='U'){ // menerima pinjaman
+  const fr=prep(tok,SDR,v.i+1);A('U','"menerima pinjaman" = Anda menerima uang pinjaman'+(fr&&fr.nama?' dari '+fr.nama:'')+'.');R.pihak=fr&&fr.nama||''}
+ else if(v.k=='Y'||v.k=='PY'){ // pembayaran
+  const to=prep(tok,SKE,v.i+1),frm=prep(tok,SDR,v.i+1);
+  let after=null;{let k=v.i+1;const lw=/^(utang|hutang|utangnya|hutangnya|pinjaman|piutang)$/;while(k<tok.length&&!lw.test(tok[k].w)&&k<v.i+6)k++;if(k<tok.length&&lw.test(tok[k].w)){const nm=namaFrase(tok,k+1);if(nm.length)after={nama:tcN(nm.join(' '))}}
+   if(!after&&R_RET.test(tok[v.i].w)){const q=tok[v.i+1];if(q&&/^(uang|duit)$/.test(q.w)){const nm=namaFrase(tok,v.i+2);if(nm.length)after={nama:tcN(nm.join(' '))}}}}
+  const sd=sj.me?null:sj;
+  if(v.k=='PY'){const ag=prep(tok,new Set(['oleh','sama','ama']),v.i+1)||langsung(tok,v.i+1);
+   if(ag&&ag.nama){A('TP','Kalimat pasif "'+verb+' '+ag.nama+'" = '+ag.nama+' membayar/mengembalikan ke Anda.');R.pihak=ag.nama}
+   else{A('TP','Kalimat pasif "'+verb+'" = pembayaran diterima Anda.');R.yakin='rendah'}}
+  else if(sd){ // orang lain membayar
+   if(to&&to.nama&&!to.fp){R.tanya.push('Catatan ini tampaknya antara '+sd.nama+' dan '+to.nama+', tanpa Anda. Apakah Anda terlibat?');R.pihak=sd.nama;R.alasan='Pelaku "'+sd.nama+'" membayar ke "'+to.nama+'".';R.yakin='rendah'}
+   else{A('TP','"'+verb+'" dengan pelaku '+sd.nama+' = '+sd.nama+' membayar/mengembalikan ke Anda.');R.pihak=sd.nama}}
+  else{ // Anda membayar
+   const tgt=(to&&to.nama)?to:after||(frm&&frm.nama&&/piutang/.test(low)?frm:null);
+   if(/piutang/.test(low)&&!/(utang|hutang|pinjaman)\b/.test(low.replace(/piutang/g,''))){R.tanya.push('Anda "membayar" tetapi yang disebut piutang. Apakah Anda membayar utang, atau menerima pelunasan piutang?');R.yakin='rendah';R.pihak=(tgt&&tgt.nama)||(frm&&frm.nama)||''}
+   else{A('BU','"'+verb+'" dengan pelaku '+(sj.implisit?'Anda (tanpa subjek)':'Anda')+' = Anda membayar/mengembalikan utang'+(tgt&&tgt.nama?' ke '+tgt.nama:'')+'.');R.pihak=tgt&&tgt.nama||''}}}
+ else if(v.k=='TP'){const fr=prep(tok,SDR,v.i+1);A('TP','"menerima pembayaran/pelunasan" = Anda menerima uang'+(fr&&fr.nama?' dari '+fr.nama:'')+'.');R.pihak=fr&&fr.nama||''}
+ else if(v.k=='PI'){ // kata "piutang" saja
+  R.tanya.push('Arah tidak jelas: kata "piutang" saja tidak menyebut uang keluar. Apakah Anda meminjamkan uang baru (uang keluar), menerima pelunasan, atau ini piutang lama?');const fr=prep(tok,new Set(['dari','dr','ke','kepada','pada']),v.i+1);R.pihak=fr&&fr.nama||'';R.yakin='rendah'}
+ return selesai()}
+
+/* ---------- pra-periksa informasi kurang ---------- */
+const CUR='usd|sgd|eur|jpy|myr|aud|gbp|cny|sar|krw|thb|hkd|chf|inr';
+function periksaCatatan(x,ctx){ctx=ctx||{};const t=String(x.teks||''),low=t.toLowerCase(),tanya=[],asumsi=[];
+ const hp=analisisHP(t,{jenis:x.jenis,known:ctx.known,S:ctx.S});
+ if(hp){hp.tanya.forEach(q=>tanya.push(q));hp.asumsi.forEach(q=>asumsi.push(q))}
+ else{
+  const nom=nominal(t),va=low.match(new RegExp('(\\d[\\d.,]*)\\s*('+CUR+')\\b'));
+  if(!nom.length&&!va&&!angkaKata(token(t))&&!/sebelum pencatatan|sudah berjalan|sisa/.test(low))tanya.push('Berapa nominalnya? Catatan tidak memuat angka.');
+  if(va&&!new RegExp('kurs\\s*[:=]?\\s*(rp\\.?\\s*)?\\d').test(low))tanya.push('Berapa kurs '+va[2].toUpperCase()+' ke rupiah? Tulis di catatan, mis. "dengan kurs 16200".');
+  if(/cicil/.test(low)&&!/\(kode T-/.test(t)&&!/sudah berjalan/.test(low)&&/(membeli|beli|mengambil|membayar perawatan|membayar)/.test(low)){
+   if(!/\d+\s*(bulan|bln|x|kali)\b/.test(low))tanya.push('Berapa tenor cicilan (jumlah bulan)?');
+   if(!/(per\s*bulan|\/\s*bulan|perbulan|sebulan)/.test(low))tanya.push('Berapa cicilan per bulan?');
+   if(!/jatuh tempo/.test(low))tanya.push('Kapan jatuh tempo cicilan pertama (tanggal & bulan)?');
+   if(!akunTerdeteksi(low).length)asumsi.push('Akun pembayar cicilan tidak disebut: dianggap kas tunai.')}
+  if(/(menabung|tabungan|menarik tabungan)/.test(low)){const tj=Object.keys(K_().tabungan||{});
+   if(!tj.some(n=>low.includes(n.toLowerCase())))tanya.push('Tujuan tabungan yang mana? '+(tj.length?'Tersedia: '+tj.join(', ')+'.':'Belum ada tujuan; buat dulu di tab Tabungan.'))}
+  if(/(memindahkan|pindah saldo|mentransfer)/.test(low)&&akunTerdeteksi(low).length<2)tanya.push('Dari akun mana ke akun mana (kas, bank, e-wallet)?');
+ }
+ return{hp,tanya:[...new Set(tanya)],asumsi:[...new Set(asumsi)]}}
+function petunjukCatatan(x,ctx){const p=periksaCatatan(x,ctx),a=p.hp,keluar=[];
+ if(a&&a.jenis&&!a.tanya.length){keluar.push('ARAH='+a.label+'; Debit '+(a.debit||'akun penerima')+(a.akunEks||!a.akun?'':' (akun tidak disebut=kas 1-100)')+', Kredit '+a.kredit+'; pihak='+a.pihak+'; jumlah='+a.jumlah)}
+ else if(a&&a.jenis){keluar.push('ARAH MUNGKIN '+a.label+' pihak='+(a.pihak||'?'))}
+ if(p.tanya.length)keluar.push('BELUM JELAS/KURANG: '+p.tanya.join(' | '));
+ return keluar.join('. ')}
+
+/* ---------- pemeriksa silang CSV vs catatan ---------- */
+function hpCek(x,rows,ctx){const a=analisisHP(x.teks,{jenis:x.jenis,known:ctx&&ctx.known,S:ctx&&ctx.S}),E=[];
+ if(!a||!a.jenis||a.yakin!='tinggi')return E;
+ if(a.tanya.some(q=>!/^Pelunasan/.test(q)&&!/sangat kecil/.test(q)))return E; // pihak/nominal/arah belum pasti: jangan menghakimi CSV
+ const tp=c=>{const z=COA.find(y=>y[0]==c);return z?z[2]:''},pre=x.id+': ';
+ const hpR=rows.filter(r=>r.akun_debit=='2-110'||r.akun_kredit=='2-110'||r.akun_debit=='1-130'||r.akun_kredit=='1-130');
+ const lbl=r=>r.akun_kredit=='2-110'&&r.akun_debit=='3-100'?'UTANG LAMA (Debit 3-100, Kredit 2-110)':r.akun_debit=='1-130'&&r.akun_kredit=='3-100'?'PIUTANG LAMA (Debit 1-130, Kredit 3-100)':r.akun_kredit=='2-110'?(tp(r.akun_debit)=='Beban'?'BELANJA BERUTANG':'UTANG BARU')+' (Kredit 2-110, uang masuk)':r.akun_debit=='1-130'?'PIUTANG BARU (Debit 1-130, uang keluar)':r.akun_debit=='2-110'?'BAYAR UTANG (Debit 2-110, uang keluar)':'TERIMA PELUNASAN PIUTANG (Kredit 1-130, uang masuk)';
+ const harap=a.jenis=='BK'?'Debit akun Beban / Kredit 2-110':'Debit '+(a.debit||'akun penerima')+' / Kredit '+a.kredit;
+ if(!hpR.length){E.push(pre+'catatan "'+x.teks+'" terbaca sebagai '+a.label+', tetapi CSV tidak memakai akun 2-110/1-130. Seharusnya '+harap+', pihak '+(a.pihak||'?')+'.');return E}
+ const r=hpR[0];
+ const benar={U:r.akun_kredit=='2-110'&&tp(r.akun_debit)=='Aset',P:r.akun_debit=='1-130'&&tp(r.akun_kredit)=='Aset',BU:r.akun_debit=='2-110'&&tp(r.akun_kredit)=='Aset',TP:r.akun_kredit=='1-130'&&tp(r.akun_debit)=='Aset',UL:r.akun_debit=='3-100'&&r.akun_kredit=='2-110',PL:r.akun_debit=='1-130'&&r.akun_kredit=='3-100',BK:r.akun_kredit=='2-110'&&tp(r.akun_debit)=='Beban'}[a.jenis];
+ if(!benar)E.push(pre+'ARAH TIDAK COCOK. Catatan "'+x.teks+'" terbaca sebagai '+a.label+' ('+harap+'), tetapi CSV mencatat '+lbl(r)+' (Debit '+r.akun_debit+' / Kredit '+r.akun_kredit+'). Periksa siapa yang meminjam dan siapa yang meminjamkan.');
+ else if(a.akunEks&&!['UL','PL','BK'].includes(a.jenis)){const lw=['U','TP'].includes(a.jenis)?r.akun_debit:r.akun_kredit;if(lw!=a.akun)E.push(pre+'akun di catatan adalah '+a.akun+' tetapi CSV memakai '+lw+'.')}
+ if(a.pihak&&r.pihak&&!lawan(a.pihak,r.pihak))E.push(pre+'pihak di catatan "'+a.pihak+'" berbeda dari CSV "'+r.pihak+'".');
+ if(a.jumlah&&+r.jumlah!=a.jumlah&&!a.tanya.length)E.push(pre+'nominal di catatan '+rpf(a.jumlah)+' berbeda dari CSV '+rpf(+r.jumlah)+'.');
+ return E}
+
+/* ---------- panel simulasi (UI) ---------- */
+const escH=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function ctxHP(){const k=K_();let S={},known=[];try{S=hpHitung(k.jurnal)}catch(e){}known=[...new Set((k.jurnal||[]).filter(j=>j.pihak).map(j=>j.pihak))];return{S,known}}
+const nmA=c=>{try{return nm(c)}catch(e){return c}};
+function panelSim(teks,x,opt){opt=opt||{};const c=ctxHP(),p=periksaCatatan({teks,jenis:x&&x.jenis},c),a=p.hp;
+ if(!String(teks||'').trim())return '<p class=muted>Ketik satu kalimat untuk melihat bagaimana aplikasi membacanya.</p>';
+ if(!a){const q=p.tanya.length?'<p class=err>⚠ '+p.tanya.map(escH).join('<br>⚠ ')+'</p>':'';return '<div class=sim><p class=muted>Bukan kalimat hutang/piutang. Tidak ada kata pinjam, utang, atau piutang yang dikenali; AI yang akan menentukan jurnalnya.</p>'+q+'</div>'}
+ const ya=a.yakin=='tinggi'&&!a.tanya.length;
+ let h='<div class=sim><div class=gh><b>'+(a.jenis?(a.jenis=='U'||a.jenis=='TP'||a.jenis=='UL'?'🙏 ':'💸 ')+escH(a.label):'❓ Arah belum bisa ditentukan')+'</b><span class="pill '+(ya?'s-selesai':'s-baru')+'">'+(ya?'yakin':'perlu dicek')+'</span></div>';
+ if(a.jenis){h+='<table><tr><td>Pihak</td><td class=n>'+(a.pihak?escH(a.pihak):'<span class=err>belum ada</span>')+'</td></tr><tr><td>Nominal</td><td class=n>'+(a.jumlah?rpf(a.jumlah):'<span class=err>belum ada</span>')+'</td></tr>'+
+  '<tr><td>Debit</td><td class=n>'+escH(a.debit?a.debit+' '+nmA(a.debit):'(akun penerima)')+'</td></tr><tr><td>Kredit</td><td class=n>'+escH(a.kredit+' '+nmA(a.kredit))+'</td></tr>'+
+  (a.sebelum!==undefined&&a.pihak?'<tr><td>Saldo '+(a.jenis=='U'||a.jenis=='BU'?'utang':'piutang')+' '+escH(a.pihak)+'</td><td class=n>'+rpf(a.sebelum)+' → <b>'+(a.sesudah<0?'-':'')+rpf(a.sesudah)+'</b></td></tr>':'')+'</table>'}
+ if(a.alasan)h+='<p class=muted>Alasan: '+escH(a.alasan)+'</p>';
+ if(a.tanya.length)h+='<p class=err>⚠ Perlu dilengkapi:<br>• '+a.tanya.map(escH).join('<br>• ')+'</p>';
+ if(a.asumsi.length)h+='<p class=muted>Asumsi: '+a.asumsi.map(escH).join(' ')+'</p>';
+ if(opt.balik&&a.jenis)h+='<button onclick="'+opt.balik+'">⇄ Salah arah? Balik jadi '+escH(LABEL[FLIP[a.jenis]].split(' (')[0])+'</button>';
+ return h+'</div>'}
+function ujiKalimat(){return UJI.map(([k,j,pihak,jml,akun])=>{const a=analisisHP(k,{});const ok=j===null?(!a||!a.jenis):(a&&a.jenis==j&&(pihak===undefined||pihak===''?true:a.pihak==pihak)&&(jml===undefined||a.jumlah==jml)&&(akun===undefined||a.akun==akun));
+ return{k,j,pihak,jml,hasil:a&&a.jenis?a.jenis+(a.pihak?' · '+a.pihak:' · (pihak kosong)'):'tidak jelas',ok:!!ok}})}
+
+/* ---------- kalimat uji: [kalimat, jenis, pihak, nominal, akun] (jenis null = harus ditolak/ditanyakan) ---------- */
+const UJI=[
+['meminjam 30k dari x','U','X',30000],['x meminjamkan 30K','U','X',30000],['meminjamkan 30k ke x','P','X',30000],['x meminjam 30k cash','P','X',30000,'1-100'],
+['Meminjam 30k dari x','U','X',30000],['X meminjamkan 30k','U','X',30000],['Meminjamkan 30k ke x','P','X',30000],['X meminjam 30k cash','P','X',30000,'1-100'],
+['Meminjam uang Rp1.000.000 dari Budi, diterima di bank 1.','U','Budi',1000000,'1-110'],
+['Meminjamkan uang Rp750.000 kepada Sari, dibayar dengan tunai.','P','Sari',750000,'1-100'],
+['Membayar utang ke Budi Rp400.000 dari kas.','BU','Budi',400000,'1-100'],
+['Membayar sebagian utang ke Budi Rp500.000, dibayar dari bank 1.','BU','Budi',500000,'1-110'],
+['Melunasi utang ke Budi Rp1.000.000, dibayar dari bank 1.','BU','Budi',1000000],
+['Menerima pembayaran piutang dari Sari Rp250.000, diterima di kas.','TP','Sari',250000,'1-100'],
+['Menerima pelunasan piutang dari Andi Rp500.000, diterima di kas.','TP','Andi',500000],
+['Utang lama ke Koperasi Maju Rp3.000.000 yang sudah ada sebelum pencatatan.','UL','Koperasi Maju',3000000],
+['Piutang lama dari Andi Rp500.000 yang sudah ada sebelum pencatatan.','PL','Andi',500000],
+['pinjam 50rb ke budi','U','Budi',50000],['Budi pinjam 50 ribu','P','Budi',50000],['Budi minjem duit 100k','P','Budi',100000],
+['ngutang ke Budi 20rb','U','Budi',20000],['Budi ngutang 20rb','P','Budi',20000],['dipinjami Budi 100k','U','Budi',100000],
+['dipinjamkan uang oleh Budi 100k','U','Budi',100000],['uang 100k dipinjam Budi','P','Budi',100000],['Aku meminjamkan Budi 100rb','P','Budi',100000],
+['Saya meminjam 2 juta dari Budi','U','Budi',2000000],['Budi membayar utang 30k','TP','Budi',30000],['Mengembalikan uang pinjaman ke Budi 30k','BU','Budi',30000],
+['Mencicil utang ke Budi 200rb','BU','Budi',200000],['Pak Budi meminjamkan uang 500rb','U','Pak Budi',500000],['Meminjam seratus ribu dari Budi','U','Budi',100000],
+['Teman saya Budi meminjam 1,5jt','P','Budi',1500000],['Dipinjami 30k sama Budi','U','Budi',30000],['Menalangi Budi 75k','P','Budi',75000],['Ditalangi Budi 75k','U','Budi',75000],
+['Hutang ke Budi 30k','U','Budi',30000],['Budi berutang 30k','P','Budi',30000],['Saya berutang kepada Budi 30k','U','Budi',30000],['Menerima pinjaman Rp1.000.000 dari Budi','U','Budi',1000000],
+['Memberi pinjaman kepada Sari 300k','P','Sari',300000],['Sari melunasi utangnya 300k','TP','Sari',300000],['Aku bayar hutang ke Sari 100k cash','BU','Sari',100000,'1-100'],
+['x meminjamkan saya 30k','U','X',30000],['Meminjamkan 30 k ke x','P','X',30000],['pinjam 30.000 dari x','U','X',30000],['meminjamkan x 30k','P','X',30000],
+['Menerima uang pinjaman dari x 30k','U','X',30000],['x meminjam 30k dari saya','P','X',30000],['Kakak meminjam 200rb tunai','P','Kakak',200000,'1-100'],
+['Minjem 25k ke Rudi pakai gopay','U','Rudi',25000,'1-120'],['Rudi minjem 25k transfer ke bank 2','P','Rudi',25000,'1-111'],
+['kasih pinjam x 30k','P','X',30000],['x ngutangin gue 30k','U','X',30000],['Membeli bakso 12k ngutang ke x','BK','X',12000],['Pinjaman online Rp500.000 dari Kredivo','U','Kredivo',500000],['x pinjam 30k sama saya','P','X',30000],['pinjam 30k sama x','U','X',30000],['saya ngutang 30k ke x','U','X',30000],['x ngutang 30k ke saya','P','X',30000],['gue minjemin x 30k','P','X',30000],['x minjemin gue 30k','U','X',30000],['Meminjam 30k dari x, buat makan siang','U','X',30000],['x meminjam 30k, katanya buat ongkos','P','X',30000],
+['Meminjam 20k','U','',20000],['meminjamkan 20k','P','',20000],['x meminjam dari y 30k',null],['Hutang Budi 30k',null],['Piutang Budi 30k',null],
+['Membeli bakso seharga Rp12.000, dibayar dengan QRIS dari bank 1.',null],['Meminjam buku dari Budi',null]
+];
+G.analisisHP=analisisHP;G.periksaCatatan=periksaCatatan;G.petunjukCatatan=petunjukCatatan;G.hpCek=hpCek;G.panelSim=panelSim;G.ujiKalimat=ujiKalimat;G.UJI=UJI;
+G.nominalCatatan=nominal;G.labelHP=LABEL;G.balikHP=FLIP;G.cocokPihak=cocokPihak;
+})(globalThis);

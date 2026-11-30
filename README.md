@@ -1,0 +1,48 @@
+# Catat Oy! (COy!)
+
+PWA pencatatan keuangan pribadi, jurnal double-entry basis kas, tanpa API AI. Navigasi: bar bawah 4 tab (Catat, Laporan, Jurnal, Kelola); Hutang, Cicilan, Tabungan, Atur ada di Kelola; Ekspor/Impor lewat tombol 🔄 di header. **Satu pintu**: tombol Pinjamkan/Pinjam/Bayar/Setor/Tarik/Bayar cicilan di tab lain hanya menyiapkan isian di Catat (periksa, ubah, lalu Simpan); jurnal tetap lahir dari Sinkron. Pembayaran cicilan memakai kode cicilan di teks catatan `(kode T-...)` agar progres cicilan terhitung saat impor. Semua transaksi dimasukkan hanya lewat tab **Catat** (teks).
+
+Alur mingguan:
+1. **Catat** – tulis kalimat baku, mis. `Membeli bakso seharga Rp12.000, dibayar dengan QRIS dari rekening bank.`
+   - Pindah saldo: `Memindahkan Rp500.000 dari kas ke bank, biaya admin Rp2.500 dari kas.`
+   - Valas (tulis kurs di catatan): `Membeli domain 15 USD dengan kurs 16200, dibayar kartu kredit.`
+   - Cicilan: `Membeli ponsel Rp3.000.000 dengan cicilan 12 bulan, Rp300.000 per bulan, jatuh tempo pertama 5 Desember, dibayar dari bank 1.`
+2. **Ekspor/Impor** (satu tab) – Ekspor: tekan **Salin**, tempel teks ke AI (tanpa file). Impor: salin balasan CSV AI, tekan **Tempel & Impor**; divalidasi ketat, duplikat dilewati. Bila ada error atau catatan yang tidak tercakup, tekan **Salin log + prompt perbaikan** dan tempel ke AI lagi.
+4. **Laporan** – anggaran, beban per kategori, rincian Kategori > Sub kategori > Item, tren, Laba Rugi, Neraca, Buku Jurnal.
+5. **Hutang** – pinjam/meminjamkan dan pelunasan juga lewat Catat (mis. `Meminjam uang Rp1.000.000 dari Budi, diterima di bank 1.` / `Membayar utang ke Budi Rp400.000 dari kas.`). Tab Hutang memantau sisa per pihak; tombolnya hanya mengisi kolom Catat. Pelunasan tidak boleh melebihi sisa.
+6. **Cicilan** – rencana terdaftar otomatis saat impor; tombol bayar membuat jurnal pokok + bunga.
+
+Tab **Atur**: Saldo Awal (sekali per akun), nama Bank (kartu penamaan baru muncul setelah ada akun yang dinamai, lewat tombol Ubah nama akun) 1–5 / E-Wallet 1–3, anggaran, backup. Tombol **Undo** dan **Redo** di header membatalkan/mengulang input terakhir (maks 20).
+
+## Pembaruan (v9)
+- **Saldo awal di awal Catat**: kartu Kas / Bank / E-Wallet muncul paling atas selama saldo awal belum diisi; setelah tersimpan kartu hilang dan Catat kembali seperti semula. Ubah atau tambah lewat Kelola › Pengaturan (daftar "Saldo awal tercatat" + tombol Ubah).
+- **Lolos tapi tinjau ulang**: jurnal tetap masuk, tetapi catatan berstatus `ulang` dan ikut di salinan prompt berikutnya bila: AI menulis `RAGU:` di catatan_lain, kategori 5-900/bertanda "?", sub kategori belum cocok, arah hutang/piutang kurang yakin, atau AI bertanya sambil memberi baris. Juga bisa diminta manual dari Jurnal (✎ › Tinjau ulang dengan AI). Maks 2 putaran; ✓ di Catat = terima apa adanya.
+- **Anti duplikat**: satu catatan = satu transaksi. Catatan selesai tidak pernah diimpor dua kali; hasil tinjau ulang MENGGANTIKAN baris lama (edit manual sub kategori/tempat/kegiatan dipertahankan). Kunci duplikat tidak memuat subkategori, keterangan, tempat, kegiatan, catatan_lain. Jurnal menampilkan banner bila ada baris ganda.
+- **Kolom baru**: `tempat`, `kegiatan`, `catatan_lain` (informasi yang tidak cocok di kolom mana pun). CSV 20 kolom; CSV lama 17/16/15/6 kolom tetap terbaca.
+- **Logo**: kini SVG inline (tidak bergantung file icon), lencana putih di header; ikon aplikasi baru.
+- **Saran update**: prompt menyuruh AI menulis `## SARAN UPDATE` (kolom/akun/aturan/validasi/fitur yang perlu diperbarui). Saran tersimpan di Kelola › Pengaturan › Saran pembaruan; tombol *Salin saran update*, lalu *Sudah dikerjakan* atau *Tidak dikerjakan* (✕ per saran) menghilangkannya; yang ditolak tidak muncul lagi. Daftar yang sudah ditangani dikirim di prompt agar AI tidak mengulang.
+- Tes: `node tests/e2e2.js` (server statis port 8765).
+
+## Pembaruan (v8)
+- **Catat**: chip kategori dihapus; tulis bebas. Tiap catatan menampilkan arah yang terbaca (🤝 Utang/Piutang · pihak · nominal) dan ⚠ informasi yang kurang. Ketuk ✎ untuk mengubah catatan (ada simulasi langsung + tombol "Salah arah? Balik").
+- **Hutang › Simulasi kalimat**: ketik kalimat (mis. `meminjam 30k dari x`, `x meminjamkan 30K`, `meminjamkan 30k ke x`, `x meminjam 30k cash`) dan lihat arah, pihak, jurnal, dampak saldo. Tombol *Uji kalimat bawaan* menjalankan ±70 kalimat. Pembaca kalimat ada di `analisis.js`; tambah kalimat uji di array `UJI`. Perintah: `node tests/tes-hutang.js`.
+- **Pengaman arah**: (1) prompt memuat aturan arah + PETUNJUK per catatan, (2) saat impor CSV AI dicocokkan dengan pembacaan lokal; arah/pihak/nominal/akun yang bertentangan ditolak dengan alasan.
+- **Ekspor parsial**: Sinkron › pilih batas karakter (3.000–20.000 / tanpa batas). Prompt dipecah menjadi bagian instruksi + bagian data, salin satu per satu ke chat AI yang sama. Opsi "Instruksi sudah ada di chat ini" untuk batch berikutnya.
+- **Impor parsial**: tempel potongan CSV berkali-kali (kolom menyimpan semuanya, tahan reload); baris menempel/terpotong dikenali; header ganda dibuang; beberapa blok ```csv dibaca. Impor per catatan: yang valid masuk, yang bermasalah ditolak sendiri (bisa diubah ke mode semua-atau-tidak).
+- **Log & pertanyaan**: log memuat MASALAH + INFORMASI YANG KURANG + CSV yang ditolak + data yang perlu dibuat ulang saja. Prompt menyuruh AI **bertanya dulu**, menunggu jawaban, baru membuat ulang CSV. AI juga boleh menulis `## PERTANYAAN` (format `id: pertanyaan`) di balasannya; tersimpan di catatan terkait.
+- **Laporan**: Pengeluaran per Kategori › ketuk kategori → sub kategori → ketuk sub → per item → transaksi.
+- **Sub kategori**: ditentukan aplikasi dari kata kunci item/keterangan setelah impor (Kelola › Sub Kategori: ubah kata kunci, tambah sub, terapkan ulang, klasifikasi item yang belum cocok). Kolom `subkategori` dari AI kini opsional.
+- Tes: `node tests/tes-hutang.js`; uji browser `node tests/e2e.js` (server statis di port 8765).
+
+CSV: `id_input,tanggal,keterangan,akun_debit,akun_kredit,jumlah,subkategori,item,mata_uang,jumlah_asing,kurs,cicilan_tenor,cicilan_per_bulan,cicilan_jatuh_tempo,cicilan_akun_bayar,pihak,tujuan,tempat,kegiatan,catatan_lain` (CSV lama 17, 16, 15 dan 6 kolom tetap terbaca).
+Akun, subkategori & aturan: `coa.js` (satu sumber untuk prompt dan validasi).
+
+## Fitur lain
+- **Jurnal**: cari & filter (kata, tanggal, akun, nominal); ketuk baris untuk edit/hapus jurnal lama (divalidasi sama seperti impor; baris cicilan otomatis dikunci; saldo awal hanya tanggal & jumlah).
+- **Tabungan**: buat tujuan + target + tenggat di tab Tabungan; setoran/penarikan lewat Catat (akun 1-140, kolom `tujuan`). Penarikan tidak boleh melebihi saldo tujuan.
+
+- **Mode dummy** (Atur > Setelan): memakai data uji coba terpisah dari data asli (header berwarna ungu). Di tab Ekspor/Impor muncul alat dummy: salin prompt pembuat data, tempel & impor banyak catatan sekaligus (format `YYYY-MM-DD|catatan`, satu baris satu catatan), atau isi contoh otomatis (200 catatan yang mencakup semua kolom).
+- Konfirmasi dan pemberitahuan memakai dialog/toast di dalam aplikasi (bukan popup browser). Tanggal bayar cicilan memakai hari ini; ubah lewat tab Jurnal.
+
+## Deploy (GitHub Pages)
+Upload semua file ke root repo → Settings → Pages → branch `main` / root → buka URL di HP → Add to Home screen. Data di perangkat tetap aman saat update; backup JSON rutin.

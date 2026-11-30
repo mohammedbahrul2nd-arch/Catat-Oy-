@@ -1,0 +1,395 @@
+const $=s=>document.querySelector(s);
+const BASE=()=>({inbox:[],jurnal:[],seq:{},budget:{},cicilan:[],nama:{},tabungan:{},sub:{}});
+const DUM=localStorage.getItem('keu-mode')=='dummy',KEY=DUM?'keu-dummy':'keu';
+const K=Object.assign(BASE(),JSON.parse(localStorage.getItem(KEY)||'null'));
+const simpan=()=>localStorage.setItem(KEY,JSON.stringify(K));
+const rp=n=>(n<0?'-':'')+'Rp'+Math.abs(n).toLocaleString('id-ID');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hariIni=()=>new Date().toLocaleDateString('sv-SE');
+const AK=Object.fromEntries(COA.map(a=>[a[0],a]));
+const nm=c=>(K.nama&&K.nama[c])||AK[c][1];
+const J=o=>Object.assign({pihak:'',tujuan:'',tempat:'',kegiatan:'',catatan_lain:'',subkategori:'',item:'',mata_uang:'IDR',jumlah_asing:'',kurs:'',cicilan_tenor:'',cicilan_per_bulan:'',cicilan_jatuh_tempo:'',cicilan_akun_bayar:''},o);
+migrasi();
+let namaBuka=0,isi='',tab='catat',bulan=hariIni().slice(0,7);
+const TABS=[['catat','✏️ Catat'],['tukar','🔄 Ekspor/Impor'],['laporan','📊 Laporan'],['cicilan','💳 Cicilan'],['jurnal','🔍 Jurnal'],['hutang','🤝 Hutang'],['tabungan','🎯 Tabungan'],['atur','⚙️ Atur']];
+
+/* ---------- UI: modal, toast ---------- */
+let lastInfo='',autoYa=false,_y=null,_n=null;
+function modal(h){const m=$('#modal');m.innerHTML=`<div class=mb onclick="if(event.target==this)jawab(0)"><div class=md>${h}</div></div>`;m.hidden=false}
+function tutup(){const m=$('#modal');m.hidden=true;m.innerHTML=''}
+function ask(msg,yes,no,lbl){if(autoYa){yes();return}_y=yes;_n=no||null;modal(`<p>${esc(msg).replace(/\n/g,'<br>')}</p><div class=mr><button onclick="jawab(0)">Batal</button><button class="${/Hapus|Reset/.test(lbl||'')?'red':'pri'}" onclick="jawab(1)">${esc(lbl||'Ya')}</button></div>`)}
+function jawab(y){const f=y?_y:_n;_y=_n=null;tutup();if(f)f()}
+function info(msg){lastInfo=msg;modal(`<p>${esc(msg).replace(/\n/g,'<br>')}</p><div class=mr><button class=pri onclick="tutup()">OK</button></div>`)}
+function toast(msg){const t=$('#toast');t.textContent=msg;t.className='on';clearTimeout(toast.t);toast.t=setTimeout(()=>{t.className=''},2200)}
+
+/* ---------- UNDO ---------- */
+const UK=DUM?'keu-undo-dummy':'keu-undo',RK=DUM?'keu-redo-dummy':'keu-redo',lg=k=>{try{return JSON.parse(localStorage.getItem(k)||'[]')}catch(e){return[]}},ul=()=>lg(UK),rl=()=>lg(RK);
+function sv(k,a){a=a.slice(-20);while(a.length){try{localStorage.setItem(k,JSON.stringify(a));return}catch(e){a.shift()}}try{localStorage.removeItem(k)}catch(e){}}
+function snap(l){sv(UK,[...ul(),{l,s:JSON.stringify(K)}]);try{localStorage.removeItem(RK)}catch(e){}hdr();}
+function pulih(s){Object.keys(K).forEach(k=>delete K[k]);Object.assign(K,BASE(),JSON.parse(s));migrasi();simpan();}
+function undo(){const a=ul();if(!a.length)return;const u=a[a.length-1];ask('Batalkan: '+u.l+'?',()=>{
+ sv(RK,[...rl(),{l:u.l,s:JSON.stringify(K)}]);a.pop();sv(UK,a);pulih(u.s);hdr();show();toast('Dibatalkan: '+u.l)},0,'Batalkan');}
+function redo(){const r=rl();if(!r.length)return;const u=r[r.length-1];
+ sv(UK,[...ul(),{l:u.l,s:JSON.stringify(K)}]);r.pop();sv(RK,r);pulih(u.s);hdr();show();toast('Diulang: '+u.l)}
+function hdr(){const a=ul(),r=rl(),b=$('#undo'),c=$('#redo');if(!b)return;b.disabled=!a.length;b.textContent='↩ Undo'+(a.length?': '+a[a.length-1].l.slice(0,20):'');if(c){c.disabled=!r.length;c.textContent='↪ Redo'+(r.length?': '+r[r.length-1].l.slice(0,20):'')}}
+
+function show(t){tab=t||tab;
+ $('#nav').innerHTML=TABS.map(([k,l])=>`<button class="${k==tab?'on':''}" onclick="show('${k}')"><span class=e>${l.split(' ')[0]}</span><span>${l.split(' ').slice(1).join(' ')}</span></button>`).join('');
+ $('#v').innerHTML={catat:vCatat,tukar:()=>vEkspor()+vImpor()+vDummy(),laporan:vLaporan,cicilan:vCicilan,hutang:vHutang,jurnal:vJurnal,tabungan:vTabungan,atur:vAtur}[tab]();hdr();if(tab=='atur')cekSA();}
+
+/* ---------- CATAT ---------- */
+const isUl=x=>!!(x&&x.ulang&&x.ulang.r&&x.ulang.r.length);
+function vCatat(){const v0=isi;isi='';const n=K.inbox.filter(x=>x.st!='selesai').length,nu=K.inbox.filter(isUl).length,c=ctxA();
+ const l=[...K.inbox].reverse().slice(0,60).map(x=>{const op=x.st!='selesai',pc=op?periksaCatatan(x,c):null,a=pc&&pc.hp,q=op?masalah(x,c):[],ul=isUl(x);
+  const chip=a&&a.jenis?`<br><small class=hpc>🤝 ${esc(labelHP[a.jenis].split(' (')[0])}${a.pihak?' · '+esc(a.pihak):''}${a.jumlah?' · '+rp(a.jumlah):''}</small>`:'';
+  const wr=q.length?`<br><small class=err>⚠ ${esc(q[0])}${q.length>1?' (+'+(q.length-1)+')':''}</small>`:'';
+  const ulc=ul?`<br><small class=wa>🔁 Sudah tercatat, ikut salinan prompt berikutnya: ${esc(x.ulang.r[0])}${x.ulang.r.length>1?' (+'+(x.ulang.r.length-1)+')':''}</small>`:'';
+  return `<li><span>${esc(x.teks)}<br><small>${x.tgl} · ${x.id}</small>${chip}${wr}${ulc}</span><small class="s-${x.st} pill">${ul&&x.st!='diekspor'?'tinjau ulang':x.st}</small>${op?`<button class="x" aria-label="Ubah" onclick="ubahIn('${x.id}')">✎</button>${ul?`<button class="x" aria-label="Terima apa adanya" title="Cukup, terima apa adanya" onclick="terimaUl('${x.id}')">✓</button>`:`<button class="x" aria-label="Hapus" onclick="hapusIn('${x.id}')">✕</button>`}`:''}</li>`}).join('');
+ return `${vSaldoAwal()}<div class=card><h3>✏️ Catat transaksi</h3>
+ <textarea id=teks rows=2 placeholder="Tulis bebas, mis. Membeli bakso Rp12.000 pakai QRIS / meminjam 30k dari Budi / Budi meminjam 30k cash" onkeydown="if(event.key=='Enter'&&!event.shiftKey){event.preventDefault();tambah()}">${esc(v0)}</textarea>
+ <div class=row><input type=date id=tgl value="${hariIni()}"><button class=pri onclick="tambah()">Simpan</button></div></div>
+ ${vAI(n)}${notifCic()}<div class=sect><h3>Catatan</h3><span class="pill ${n?'s-baru':'s-selesai'}">${n} belum diproses${nu?' · '+nu+' tinjau ulang':''}</span></div><ul class=list>${l||'<li class=empty><div class=big>📝</div>Belum ada catatan.<br>Tulis transaksi pertama Anda di atas.</li>'}</ul>`;}
+function vAI(n){return `<details class=ai id=ai ${n?'open':''}><summary>🔄 Proses dengan AI ${n?`<span class="pill s-baru">${n} menunggu</span>`:''}</summary><div class=steps><div><i>1</i>Salin prompt ke AI</div><div><i>2</i>Tempel balasannya</div></div>${vEkspor()}${vImpor()}${vDummy()}</details>`}
+function ubahIn(id){const x=K.inbox.find(y=>y.id==id);if(!x)return;
+ modal(`<h3>Ubah catatan</h3><small>${esc(x.id)} · ${x.tgl}</small>${(x.tanya||[]).length?`<p class=err>Pertanyaan AI: ${esc(x.tanya.join(' / '))}</p>`:''}<textarea id=ubt rows=3 oninput="simUbah('${id}')">${esc(x.teks)}</textarea><div id=simp>${panelSim(x.teks,x,{balik:`balikIn('${id}')`})}</div><div class=mr><button onclick="tutup()">Batal</button><button class=pri onclick="simpanUbah('${id}')">Simpan</button></div>`)}
+function simUbah(id){const x=K.inbox.find(y=>y.id==id),e=$('#simp');if(x&&e)e.innerHTML=panelSim($('#ubt').value,x,{balik:`balikIn('${id}')`})}
+function balikIn(id){const x=K.inbox.find(y=>y.id==id);if(!x)return;const a=analisisHP($('#ubt').value,{jenis:x.jenis,known:pihakList()});if(a&&a.jenis){x.jenis=balikHP[a.jenis];simpan();simUbah(id)}}
+function simpanUbah(id){const x=K.inbox.find(y=>y.id==id);if(!x)return;const t=$('#ubt').value.trim().replace(/[|\n]/g,' ');if(!t)return toast('Catatan tidak boleh kosong');
+ if(t.includes('…'))return toast('Lengkapi bagian bertanda … dulu');snap('Ubah catatan');if(t!=x.teks){x.teks=t;delete x.tanya;if(x.st=='diekspor')x.st=isUl(x)?'ulang':'baru'}simpan();tutup();show();toast('Catatan diperbarui ✓')}
+const buatId=g=>{const n=(K.seq[g]=(K.seq[g]||0)+1);return 'T-'+g.replace(/-/g,'').slice(2)+'-'+String(n).padStart(3,'0')};
+function tambah(){const t=$('#teks').value.trim().replace(/[|\n]/g,' ');if(!t)return;
+ if(t.includes('…'))return info('Lengkapi dulu bagian yang bertanda … sebelum menyimpan.');
+ const g=$('#tgl').value||hariIni();snap('Catat');const id=buatId(g);K.inbox.push({id,tgl:g,teks:t,st:'baru'});
+ simpan();show('catat');toast('Catatan tersimpan ✓');setTimeout(()=>$('#teks')&&$('#teks').focus(),50);}
+function terimaUl(id){const x=K.inbox.find(y=>y.id==id);if(!x)return;snap('Terima apa adanya');x.st='selesai';delete x.ulang;delete x.tanya;simpan();show();toast('Diterima apa adanya ✓')}
+function hapusIn(id){ask('Hapus catatan ini?',()=>{snap('Hapus catatan');K.inbox=K.inbox.filter(x=>x.id!=id);simpan();show();toast('Catatan dihapus')},0,'Hapus')}
+
+/* ---------- EKSPOR (dipecah per ukuran clipboard) ---------- */
+const LIMS=[3000,5000,8000,12000,20000,0];
+const LIM=()=>{try{const v=localStorage.getItem('keu-lim');return v===null?8000:+v}catch(e){return 8000}};
+const LEWAT=()=>{try{return localStorage.getItem('keu-lewat')=='1'}catch(e){return false}};
+const STRICT=()=>{try{return localStorage.getItem('keu-strict')=='1'}catch(e){return false}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+function setLim(v){lsSet('keu-lim',v);show()}
+function setLewat(on){lsSet('keu-lewat',on?'1':'0');show()}
+function setStrict(on){lsSet('keu-strict',on?'1':'0')}
+let PRT={ekspor:[],log:[]},SALIN={};
+const ctxA=()=>({S:hpHitung(K.jurnal),known:pihakList()});
+const masalah=(x,c)=>[...new Set([...periksaCatatan(x,c||ctxA()).tanya,...(x.tanya||[])])];
+const ringkasJ=id=>K.jurnal.filter(j=>j.id_input==id).map(j=>j.keterangan+' (D '+j.akun_debit+', K '+j.akun_kredit+', '+j.jumlah+(j.subkategori?', sub '+j.subkategori:'')+(j.item?', item '+j.item:'')+(j.pihak?', pihak '+j.pihak:'')+(j.tempat?', tempat '+j.tempat:'')+')').join(' ; ');
+function hintMap(L){const c=ctxA(),h={};L.forEach(x=>{let t=petunjukCatatan(x,c);if(isUl(x))t='TINJAU ULANG (alasan: '+x.ulang.r.join(' ; ')+'). JURNAL SAAT INI: '+ringkasJ(x.id)+(t?'. '+t:'');if((x.tanya||[]).length)t+=(t?'. ':'')+'PERTANYAAN LAMA BELUM TERJAWAB: '+x.tanya.join(' ; ');if(t)h[x.id]=t.replace(/[|\n]/g,'/')});return h}
+function susunEkspor(L){const ref=[...new Set(K.jurnal.slice(-300).map(j=>j.keterangan))].slice(-40),ri=[...new Set(K.jurnal.slice(-300).filter(j=>j.item).map(j=>j.subkategori+' | '+j.item))].slice(-40);
+ const rt=[...new Set(K.jurnal.slice(-300).map(j=>j.tempat).filter(Boolean))].slice(-40);
+ return promptSusun(L,ref,K.nama,ri,pihakList().slice(-30),Object.keys(K.tabungan||{}),hintMap(L),rt,(K.saranArsip||[]).slice(-25).map(x=>(x.s=='tolak'?'DITOLAK: ':'SUDAH DIKERJAKAN: ')+x.t))}
+const MINI=()=>`Gunakan instruksi, daftar akun, aturan, dan format dari bagian sebelumnya di chat ini. Header CSV persis: ${KOLOM.join(',')} (${KOLOM.length} kolom).`;
+function potongBaris(t,cap){const out=[];let cur='';t.split('\n').forEach(l=>{while(l.length>cap){if(cur){out.push(cur);cur=''}out.push(l.slice(0,cap));l=l.slice(cap)}if(cur&&cur.length+l.length+1>cap){out.push(cur);cur=''}cur+=(cur?'\n':'')+l});if(cur)out.push(cur);return out}
+// p = {sec[],dataHead,lines[]}; L sejajar dengan p.lines. Hasil: [{t,ids,n,lbl,k}]
+function bagi(p,lim,mode,lewat,L){
+ const aksi=mode=='log'?'Ikuti LANGKAH pada bagian 1: tanyakan dulu informasi yang kurang, TUNGGU jawaban pengguna, baru buat ulang CSV.':'Ubah baris DATA di bawah menjadi CSV. Balas HANYA blok ```csv (maks 20 baris per blok) untuk catatan di bagian ini saja; pertanyaan taruh sesudahnya di "## PERTANYAAN".';
+ const rules=lewat?[]:p.sec,dh=p.dataHead,n=L.length;
+ const full=[...rules,dh+'\n'+p.lines.join('\n')].join('\n\n')+'\n';
+ if(!lim||full.length+(lewat?400:0)<=lim)return[{k:'all',ids:L.map(x=>x.id),n,lbl:lewat?'Data saja (instruksi dilewati)':'Semua sekaligus',t:lewat?`${MINI()}\n${aksi}\n\n${dh}\n${p.lines.join('\n')}\n`:full}];
+ const cap=Math.max(1500,lim-700),parts=[],pcs=[];
+ rules.forEach(s=>{if(s.length>cap)pcs.push(...potongBaris(s,cap));else pcs.push(s)});
+ let cur='';pcs.forEach(pc=>{if(cur&&cur.length+pc.length+2>cap){parts.push({k:'ins',body:cur});cur=''}cur+=(cur?'\n\n':'')+pc});
+ let i=0;
+ if(cur){let b=cur+'\n\n'+dh;const ids=[];while(i<p.lines.length&&b.length+p.lines[i].length+1<=cap){b+='\n'+p.lines[i];ids.push(L[i].id);i++}
+  if(i>0)parts.push({k:'mix',body:b,ids,n:i});else parts.push({k:'ins',body:cur})}
+ while(i<p.lines.length){let b=dh;const idp=[];while(i<p.lines.length&&(!idp.length||b.length+p.lines[i].length+1<=cap-MINI().length)){b+='\n'+p.lines[i];idp.push(L[i].id);i++}parts.push({k:'data',body:b,ids:idp,n:idp.length})}
+ const N=parts.length;
+ return parts.map((q,j)=>{const h=`[CATAT OY! — BAGIAN ${j+1}/${N} — `;
+  if(q.k=='ins')return{k:q.k,ids:[],n:0,lbl:'Instruksi',t:`${h}INSTRUKSI]\nClipboard HP terbatas, jadi teks dikirim bertahap. Simpan SEMUA bagian. JANGAN memproses apa pun; balas HANYA: "OK ${j+1}/${N}".\n\n${q.body}\n`};
+  if(q.k=='mix')return{k:q.k,ids:q.ids,n:q.n,lbl:'Instruksi (akhir) + data',t:`${h}INSTRUKSI (akhir) + DATA]\nSetelah bagian instruksi sebelumnya lengkap: ${aksi}\n\n${q.body}\n`};
+  return{k:q.k,ids:q.ids,n:q.n,lbl:'Data',t:`${h}DATA]\n${MINI()}\n${aksi}\n\n${q.body}\n`}})}
+function uiBagian(mode){const P=PRT[mode];return P.map((q,i)=>{const ok=SALIN[mode+i+':'+q.t.length];
+ return `<div class=part><span><b>${P.length>1?'Bagian '+(i+1)+'/'+P.length:'Teks lengkap'}</b> · ${esc(q.lbl)}<br><small>${q.t.length.toLocaleString('id-ID')} karakter${q.n?' · '+q.n+' catatan':''}</small></span><button class="${ok?'':'pri'}" onclick="salinBag('${mode}',${i})">${ok?'✓ Salin lagi':'📋 Salin'}</button>${navigator.share?`<button onclick="bagiBag('${mode}',${i})" aria-label="Bagikan">↗</button>`:''}</div>`}).join('')}
+function rendBag(mode){document.querySelectorAll('.bag-'+mode).forEach(e=>{e.innerHTML=uiBagian(mode)})}
+async function salinBag(mode,i){const q=PRT[mode][i];if(!q)return;const ok=await salinTeks(q.t);if(mode=='ekspor'&&q.ids.length)tandai(q.ids);
+ if(ok){SALIN[mode+i+':'+q.t.length]=1;rendBag(mode);toast('Bagian '+(i+1)+'/'+PRT[mode].length+' tersalin ✓')}else{rendBag(mode);manual(q.t,mode=='log'?'#hasil':'#hasilE')}}
+function bagiBag(mode,i){const q=PRT[mode][i];if(!q)return;navigator.share({title:'Catat Oy!',text:q.t}).then(()=>{if(mode=='ekspor'&&q.ids.length)tandai(q.ids);SALIN[mode+i+':'+q.t.length]=1;rendBag(mode)},()=>{})}
+function tandai(ids){const s=new Set(ids),L=K.inbox.filter(x=>s.has(x.id)&&x.st!='selesai');if(!L.length)return;
+ if(L.some(x=>x.st=='baru'||x.st=='ulang'))snap('Ekspor');const bg='B'+Date.now().toString(36);L.forEach(x=>{x.st='diekspor';x.bg=bg});simpan();hdr()}
+function vEkspor(){const L=K.inbox.filter(x=>x.st!='selesai');
+ if(!L.length){PRT.ekspor=[];return `<div class=card><h3>📤 Ekspor</h3><p>Tidak ada catatan yang perlu diekspor.</p><div id=hasilE></div></div>`}
+ const lim=LIM(),lw=LEWAT(),c=ctxA(),pm=L.filter(x=>masalah(x,c).length);
+ PRT.ekspor=bagi(susunEkspor(L),lim,'ekspor',lw,L);
+ const chips=LIMS.map(v=>`<button class="chip${v==lim?' on':''}" onclick="setLim(${v})">${v?v.toLocaleString('id-ID'):'Tanpa batas'}</button>`).join('');
+ return `<div class=card><h3>📤 Ekspor</h3><p>${L.length} catatan siap${L.filter(isUl).length?` (${L.filter(isUl).length} <span class=wa>lolos tapi tinjau ulang</span>)`:''}${pm.length?` · <span class=err>${pm.length} perlu dilengkapi</span>`:''}. Salin bagian satu per satu (berurutan), tempel ke chat AI yang sama, lalu salin balasan CSV-nya.</p>
+ <p class=muted>Batas karakter per salinan (kecilkan bila HP memotong teks):</p><div class=chips>${chips}</div>
+ <label class=sw style="margin:6px 0"><input type=checkbox ${lw?'checked':''} onchange="setLewat(this.checked)"><i></i><span>Instruksi sudah ada di chat AI ini<br><small>Lewati bagian instruksi, kirim data saja.</small></span></label>
+ <div class="bag-ekspor">${uiBagian('ekspor')}</div>${tanyaBox(pm,c)}<div id=hasilE></div></div>`}
+function tanyaBox(pm,c){if(!pm.length)return '';
+ return `<div class=warn><b>⚠ Informasi yang kurang (${pm.length})</b>${pm.slice(0,8).map(x=>`<p class=muted><b>${esc(x.id)}</b> ${esc(x.teks)}<br>${masalah(x,c).map(esc).join('<br>')}<br><button class=x onclick="ubahIn('${x.id}')">Lengkapi catatan</button></p>`).join('')}<button onclick="logPra()">📋 Siapkan pertanyaan ini sebagai prompt untuk AI</button><div class="bag-log"></div></div>`}
+function logPra(){const c=ctxA();setLog([],'',K.inbox.filter(x=>x.st!='selesai'&&masalah(x,c).length).map(x=>x.id));bukaLog()}
+/* ---------- LOG + PERTANYAAN ---------- */
+const LGK=KEY+'-log';
+const getLog=()=>{try{return Object.assign({E:[],csv:'',ids:[]},JSON.parse(localStorage.getItem(LGK)||'null'))}catch(e){return{E:[],csv:'',ids:[]}}};
+const setLog=(E,csv,ids)=>lsSet(LGK,JSON.stringify({E:E.slice(0,60),csv:String(csv||'').slice(0,6000),ids:[...new Set(ids)]}));
+function promptLog(){const g=getLog(),ids=new Set(g.ids),L=K.inbox.filter(x=>ids.has(x.id)&&x.st!='selesai');if(!L.length)return null;
+ const c=ctxA(),Q=L.map(x=>[x,masalah(x,c)]).filter(o=>o[1].length),p=susunEkspor(L);
+ const head=`# PROMPT PERBAIKAN & KLARIFIKASI (Catat Oy!)
+Aplikasi memeriksa CSV jurnal dan catatan, lalu menemukan masalah dan/atau informasi yang kurang. LANGKAH:
+1. Bila ada bagian "INFORMASI YANG KURANG": TANYAKAN dulu semua pertanyaannya kepada pengguna dalam SATU pesan bernomor (sebut id_input dan isi catatannya; jangan mengarang jawaban). Setelah itu BERHENTI dan TUNGGU jawaban pengguna. Jangan membuat CSV untuk catatan yang ditanyakan sebelum dijawab.
+2. Setelah pengguna menjawab (atau bila tidak ada pertanyaan), buat ulang CSV HANYA untuk catatan di bagian "DATA YANG DIPERBAIKI" (bukan seluruh data), dengan memasukkan jawaban pengguna ke dalam jurnal. Format keluaran, header, dan aturan sama dengan ATURAN di bawah (blok csv, maks 20 baris per blok).
+3. Perbaiki setiap butir di bagian MASALAH: cari akar penyebabnya di CSV yang ditolak dan di catatan asli.
+4. Bila setelah dijawab masih ada yang kurang, tanyakan lagi di bagian PERTANYAAN; jangan menebak.`;
+ const sec=[head,`## MASALAH (${g.E.length})\n`+(g.E.length?g.E.slice(0,50).map((e,i)=>(i+1)+'. '+e).join('\n'):'(tidak ada galat validator; hanya informasi yang kurang)'),
+  `## INFORMASI YANG KURANG (${Q.length})\n`+(Q.length?Q.map(([x,q])=>`- ${x.id} | "${x.teks}"\n${q.map(s=>'  * '+s).join('\n')}`).join('\n'):'(tidak ada)'),
+  `## CSV YANG DITOLAK\n\`\`\`csv\n${String(g.csv||'(tidak ada)').trim()}\n\`\`\``,...p.sec];
+ return{p:{sec,dataHead:'# DATA YANG DIPERBAIKI (format: id_input|tanggal|catatan|petunjuk aplikasi (opsional))',lines:p.lines},L}}
+function bukaLog(){const P=promptLog();if(!P)return toast('Tidak ada catatan bermasalah');PRT.log=bagi(P.p,LIM(),'log',false,P.L);rendBag('log');
+ const e=document.querySelector('.bag-log');if(e&&e.scrollIntoView)try{e.scrollIntoView({block:'center'})}catch(x){}}
+function kopiSync(t){try{const x=document.createElement('textarea');x.value=t;x.setAttribute('readonly','');x.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(x);x.select();x.setSelectionRange(0,t.length);const ok=document.execCommand('copy');document.body.removeChild(x);return ok}catch(e){return false}}
+function salinTeks(t){if(kopiSync(t))return Promise.resolve(true);try{return navigator.clipboard.writeText(t).then(()=>true,()=>false)}catch(e){return Promise.resolve(false)}}
+function manual(t,box){const h=$(box||'#hasil');h.innerHTML=`<div class=card><p class=muted>Salin otomatis tidak didukung di sini. Teks sudah terpilih: tekan lama lalu pilih <b>Salin</b>.</p><textarea id=man rows=8 readonly>${esc(t)}</textarea></div>`;
+ setTimeout(()=>{const e=$('#man');if(e){try{e.scrollIntoView({block:'center'})}catch(x){}e.focus();e.select();try{e.setSelectionRange(0,1e9)}catch(x){}}},60)}
+
+/* ---------- IMPOR (bertahap / parsial) ---------- */
+function parseCSV(t){const r=[];let row=[],f='',q=false;t=t.replace(/^﻿/,'').replace(/\r/g,'');
+ for(let i=0;i<t.length;i++){const c=t[i];
+  if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++}else q=false}else f+=c}
+  else if(c=='"')q=true;else if(c==','){row.push(f);f=''}else if(c=='\n'){row.push(f);r.push(row);row=[];f=''}else f+=c}
+ if(f||row.length){row.push(f);r.push(row)}return r.filter(x=>x.some(v=>v.trim()));}
+// pisahkan blok csv dari teks lain (pertanyaan AI). Blok yang tidak ditutup (terpotong) tetap dibaca.
+function ekstrak(raw){const lines=String(raw||'').replace(/\r/g,'').split('\n'),csv=[],pro=[];
+ if(lines.some(l=>/^\s*```/.test(l))){let inF=false;for(const l of lines){if(/^\s*```\s*\w+/.test(l)){inF=true;continue}if(/^\s*```/.test(l)){inF=!inF;continue}(inF?csv:pro).push(l)}}
+ else{let pr=false;for(const l of lines){if(/^\s*#{0,3}\s*\**PERTANYAAN/i.test(l))pr=true;if(pr||/^\s*([#>*]|-\s|\d+[.)]\s)/.test(l)){pro.push(l);continue}csv.push(l)}}
+ return{csv:csv.join('\n'),pro}}
+// sambung baris yang menempel (salinan terpotong lalu ditempel berurutan) & buang header ganda
+function rapikan(t){let seen=0;return t.replace(/([^\n])((?:T-\d{6}-\d{3}|SA-[\d-]+),\d{4}-\d{2}-\d{2},)/g,'$1\n$2').split('\n').filter(l=>/^\s*id_input\s*,/.test(l)?!seen++:l.trim()).join('\n')}
+/* Pisahkan bagian "## SARAN UPDATE" (saran pembaruan aplikasi dari AI) dari PERTANYAAN */
+function splitPro(pro){const q=[],sa=[];let m=0;(pro||[]).forEach(l=>{if(/^\s*#{0,3}\s*\**\s*SARAN\s+UPDATE/i.test(l)){m=1;return}
+ if(/^\s*#{0,3}\s*\**\s*PERTANYAAN/i.test(l)){m=0;q.push(l);return}
+ if(m){const t=l.replace(/^\s*([-*•]|\d+[.)])\s*/,'').replace(/^[*_`\s]+|[*_`\s]+$/g,'').replace(/[|\n]/g,' ').trim();if(t.length>5)sa.push(t.slice(0,300));return}q.push(l)});return{q,s:sa}}
+const kSaran=t=>String(t).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+function simpanSaran(L){if(!L||!L.length)return 0;K.saran=K.saran||[];const ar=K.saranArsip||[];let n=0;
+ L.forEach(t=>{const k=kSaran(t);if(!k||K.saran.some(x=>x.k==k)||ar.some(x=>x.k==k&&x.s=='tolak'))return;K.saran.push({k,t,tgl:hariIni()});n++});if(n)simpan();return n}
+function arsipSaran(L,st){K.saranArsip=[...(K.saranArsip||[]),...L.map(x=>({k:x.k,t:x.t,s:st}))].slice(-60)}
+const teksSaran=()=>'# SARAN PEMBARUAN APLIKASI CATAT OY!\nSaran berikut dikumpulkan dari AI saat memproses catatan. Tolong analisis dan terapkan pembaruan pada aplikasi (kolom/aturan/prompt/validasi/fitur) bila masuk akal; sebutkan bila ada yang tidak perlu dikerjakan beserta alasannya.\n\n'+(K.saran||[]).map((x,i)=>(i+1)+'. '+x.t).join('\n')+'\n';
+async function salinSaran(){const t=teksSaran();if(await salinTeks(t))toast('Saran update tersalin ✓');else manual(t,'#hasilS')}
+function selesaiSaran(st){const L=K.saran||[];if(!L.length)return;ask(st=='tolak'?'Semua saran ini TIDAK akan dikerjakan? Saran yang sama tidak akan muncul lagi.':'Tandai semua saran ini sudah dikerjakan?',()=>{snap('Saran update');arsipSaran(L,st);K.saran=[];simpan();show();toast(st=='tolak'?'Saran dibuang ✓':'Saran selesai ✓')},0,st=='tolak'?'Buang':'Sudah')}
+function tolakSaran(k){const x=(K.saran||[]).find(y=>y.k==k);if(!x)return;snap('Buang saran');arsipSaran([x],'tolak');K.saran=K.saran.filter(y=>y.k!=k);simpan();show()}
+function atSaran(){const L=K.saran||[];if(!L.length)return '';
+ return `<div class=card><h3>💡 Saran pembaruan (${L.length})</h3><p class=muted>AI menemukan hal yang sebaiknya diperbarui di aplikasi. Salin lalu tempel ke chat pengembangan aplikasi. Bagian ini hilang setelah Anda menandainya.</p><ul style="padding-left:18px;margin:6px 0">${L.map(x=>`<li class=muted>${esc(x.t)} <button class=x aria-label="Buang saran ini" title="Tidak jadi dikerjakan" onclick="tolakSaran('${x.k.replace(/'/g,'')}')">✕</button></li>`).join('')}</ul><button class=pri onclick="salinSaran()">📋 Salin saran update</button><div class=row style="margin-top:6px"><button style="flex:1" onclick="selesaiSaran('selesai')">✓ Sudah dikerjakan</button><button style="flex:1" onclick="selesaiSaran('tolak')">Tidak dikerjakan</button></div><div id=hasilS></div></div>`}
+function parseTanya(pro){const o={};(pro||[]).forEach(l=>{const m=l.match(/\b(T-\d{6}-\d{3})\b\s*[:\-–—)|]*\s*(.*)$/);if(!m)return;const q=m[2].replace(/^[*_`\s]+|[*_`\s]+$/g,'');if(q.length>3)(o[m[1]]=o[m[1]]||[]).push(q.slice(0,300))});return o}
+const BUFK=KEY+'-buf';
+const bufGet=()=>{try{return localStorage.getItem(BUFK)||''}catch(e){return ''}};
+const bufSet=t=>{try{t?localStorage.setItem(BUFK,t):localStorage.removeItem(BUFK)}catch(e){}};
+function gabung(a,b){if(!a)return b;const baru=/^\s*(```|#|id_input,|T-\d{6}-\d{3},|SA-|[-*]\s|\d+[.)]\s)/.test(b);return(/\n\s*$/.test(a)||baru)?a.replace(/\s*$/,'')+'\n'+b:a+b}
+function analisBuf(raw){const e=ekstrak(raw),R=parseCSV(rapikan(e.csv)),hd=R.length&&R[0][0].trim()=='id_input',h=hd?R[0].map(s=>s.trim()).join(','):'';
+ const nk=hd?([KOLOM.length,17,16,15,6].find(x=>h==KOLOM.slice(0,x).join(','))||KOLOM.length):KOLOM.length,D=hd?R.slice(1):R,ids=new Set(),cut=[];
+ D.forEach(c=>{const id=(c[0]||'').trim();if(c.length!=nk)cut.push(id||'?');else ids.add(id)});return{n:D.length,ids,cut,tq:parseTanya(splitPro(e.pro).q)}}
+function butuh(ids){const L=K.inbox.filter(x=>x.st=='diekspor'),bg=new Set(K.inbox.filter(x=>ids.has(x.id)&&x.bg).map(x=>x.bg));return bg.size?L.filter(x=>bg.has(x.bg)):L}
+function statBuf(){const e=$('#bufst');if(!e)return;const raw=bufGet();if(!raw.trim()){e.textContent='Kolom kosong.';return}
+ const a=analisBuf(raw),need=butuh(new Set([...a.ids,...Object.keys(a.tq)])),cov=need.filter(x=>a.ids.has(x.id)||a.tq[x.id]);
+ e.innerHTML=`${a.n} baris terbaca dari ${a.ids.size} catatan`+(Object.keys(a.tq).length?` · ${Object.keys(a.tq).length} pertanyaan AI`:'')+(need.length?` · cakupan <b>${cov.length}/${need.length}</b> catatan terekspor`:'')
+  +(a.cut.length?`<br><span class=err>⚠ ${a.cut.length} baris terpotong (${a.cut.slice(0,3).map(esc).join(', ')}). Salin ulang dari baris itu, atau lanjut impor: baris itu ditolak sendiri.</span>`:'')
+  +(need.length&&cov.length==need.length&&!a.cut.length?'<br><span class=ok>✔ Cakupan lengkap, siap diimpor.</span>':need.length&&cov.length<need.length?'<br>Belum ada: '+need.filter(x=>!cov.includes(x)).slice(0,4).map(x=>esc(x.id)).join(', ')+(need.length-cov.length>4?'…':''):'')}
+function autoImpor(){const raw=bufGet();if(!raw.trim())return;const a=analisBuf(raw),need=butuh(a.ids);if(need.length&&!a.cut.length&&need.every(x=>a.ids.has(x.id)||a.tq[x.id]))impor(raw)}
+function bufIn(e){bufSet(e.value);statBuf()}
+function bufPaste(e){setTimeout(()=>{bufSet(e.value);statBuf();autoImpor()},80)}
+function bufBersih(){bufSet('');const e=$('#csv');if(e)e.value='';statBuf()}
+function imporBuf(){impor(bufGet()||($('#csv')?$('#csv').value:''))}
+function vImpor(){setTimeout(statBuf,0);return `<div class=card><h3>📥 Impor</h3><p class=muted>Salin balasan CSV dari AI. Boleh bertahap: tempel blok demi blok (HP sering memotong teks panjang), semuanya terkumpul di kolom di bawah. Baris terpotong dikenali dan diminta disalin ulang.</p>
+ <button class=pri onclick="tempel()">📋 Tambah dari clipboard</button>
+ <textarea id=csv rows=6 placeholder="Atau tempel di sini (boleh berkali-kali)" oninput="bufIn(this)" onpaste="bufPaste(this)">${esc(bufGet())}</textarea>
+ <div id=bufst class=muted></div>
+ <label class=sw style="margin:6px 0"><input type=checkbox ${STRICT()?'':'checked'} onchange="setStrict(!this.checked)"><i></i><span>Impor yang valid saja<br><small>Catatan bermasalah ditolak sendiri-sendiri; sisanya tetap masuk.</small></span></label>
+ <div class=row><button class=pri onclick="imporBuf()">Validasi & Impor</button><button onclick="bufBersih()">Kosongkan</button></div></div><div id=hasil></div>`}
+async function tempel(){let t='';try{t=await navigator.clipboard.readText()}catch(e){}
+ if(!t.trim()){const x=$('#csv');if(x)x.focus();return info('Browser tidak mengizinkan tempel otomatis. Tekan lama di kolom tempel, pilih Tempel. Bisa berkali-kali untuk potongan berikutnya.')}
+ const nb=gabung(bufGet(),t);bufSet(nb);const x=$('#csv');if(x)x.value=nb;statBuf();autoImpor()}
+const tglOK=x=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&!isNaN(Date.parse(x))&&new Date(x+'T00:00:00Z').toISOString().slice(0,10)==x;
+const KEYX=['subkategori','keterangan','tempat','kegiatan','catatan_lain'];
+const keyOf=j=>KOLOM.filter(c=>!KEYX.includes(c)).map(c=>c=='mata_uang'?(j[c]||'IDR'):(j[c]??'')).join('|');
+function tipe(o){['jumlah','jumlah_asing','kurs','cicilan_tenor','cicilan_per_bulan'].forEach(f=>{if(o[f]!=='')o[f]=+o[f]});return J(o)}
+function validBaris(o,nk,n){const E=[],d=o.akun_debit,k=o.akun_kredit,ket=o.keterangan,jml=+o.jumlah;
+ if(!ket||ket.length>60)E.push(n+'keterangan kosong/terlalu panjang');
+ if(!AK[d])E.push(n+'akun_debit tidak ada: '+d);
+ if(!AK[k])E.push(n+'akun_kredit tidak ada: '+k);
+ if(d==k)E.push(n+'debit = kredit');
+ if(!Number.isInteger(jml)||jml<=0)E.push(n+'jumlah harus bilangan bulat positif: '+o.jumlah);
+ if(AK[d]&&AK[k]&&/^(Transfer|Tarik|Setor)\b/i.test(ket)&&(AK[d][2]!='Aset'||AK[k][2]!='Aset'))E.push(n+'transfer/tarik/setor hanya boleh antar akun Aset ('+d+' <- '+k+')');
+ if(nk>=15){const beb=AK[d]&&AK[d][2]=='Beban';
+  if(beb){if(!itemOK(o.item))E.push(n+'item harus Title Case, 1-30 karakter, tanpa koma: "'+o.item+'"');}
+  else if(o.subkategori||o.item)E.push(n+'subkategori/item harus kosong untuk baris non-beban');
+  const mt=o.mata_uang||'IDR';
+  if(!/^[A-Z]{3}$/.test(mt))E.push(n+'mata_uang harus kode 3 huruf kapital: '+mt);
+  else if(mt!='IDR'){const ja=+o.jumlah_asing,ks=+o.kurs;
+   if(!(ja>0)||!(ks>0))E.push(n+'mata_uang '+mt+' tetapi jumlah_asing/kurs kosong atau tidak valid. Tulis kurs di catatan lalu minta AI mengulang.');
+   else if(Math.abs(jml-Math.round(ja*ks))>1)E.push(n+'jumlah ('+jml+') tidak sama dengan jumlah_asing x kurs ('+Math.round(ja*ks)+')');}
+  else{o.jumlah_asing='';o.kurs=''}
+  o.mata_uang=mt;
+  const cf=[o.cicilan_tenor,o.cicilan_per_bulan,o.cicilan_jatuh_tempo,o.cicilan_akun_bayar];
+  if(cf.some(Boolean)){const tn=+cf[0],pb=+cf[1];
+   if(k!='2-120')E.push(n+'kolom cicilan hanya untuk baris pembukaan dengan akun_kredit 2-120');
+   if(!Number.isInteger(tn)||tn<1||tn>600)E.push(n+'cicilan_tenor harus bilangan bulat 1-600');
+   if(!(pb>0))E.push(n+'cicilan_per_bulan harus > 0');
+   else if(tn*pb<jml)E.push(n+'cicilan_per_bulan x tenor lebih kecil dari jumlah pokok');
+   if(!tglOK(cf[2]))E.push(n+'cicilan_jatuh_tempo harus YYYY-MM-DD valid');
+   if(!AK[cf[3]]||AK[cf[3]][2]!='Aset'||cf[3]=='1-130'||cf[3]=='1-200'||cf[3]=='1-140')E.push(n+'cicilan_akun_bayar harus akun Aset kas/bank/e-wallet: '+cf[3]);}}
+ else o.mata_uang='IDR';
+ if(nk>=16){const hpA=[d,k].some(x=>x=='2-110'||x=='1-130');
+  if(hpA){if(!o.pihak||o.pihak.length>20||!itemOK(o.pihak))E.push(n+'pihak wajib diisi (Title Case, maks 20 karakter, tanpa koma) untuk baris hutang/piutang: "'+o.pihak+'"')}
+  else if(o.pihak)E.push(n+'pihak harus kosong untuk baris non hutang/piutang');}
+ if(nk>=17){const tbA=[d,k].includes('1-140');
+  if(tbA){if(!K.tabungan[o.tujuan])E.push(n+'tujuan tabungan "'+o.tujuan+'" belum ada; buat dulu di tab Tabungan (tersedia: '+(Object.keys(K.tabungan).join(', ')||'belum ada')+')')}
+  else if(o.tujuan)E.push(n+'tujuan harus kosong untuk baris non tabungan');}
+ if(nk>=20){if((o.tempat||'').length>30)E.push(n+'tempat maks 30 karakter: "'+o.tempat+'"');if((o.kegiatan||'').length>40)E.push(n+'kegiatan maks 40 karakter: "'+o.kegiatan+'"');if((o.catatan_lain||'').length>150)E.push(n+'catatan_lain maks 150 karakter')}
+ return E;}
+function simpanTanya(tq){K.inbox.forEach(x=>{if(tq[x.id]&&x.st!='selesai')x.tanya=tq[x.id]});simpan()}
+const tombolLog='<button class=pri onclick="bukaLog()">📋 Siapkan log + prompt klarifikasi untuk AI</button><div class="bag-log"></div><p class=muted>AI akan menanyakan dulu hal yang kurang. Setelah Anda menjawab, salin CSV barunya lalu impor lagi.</p>';
+function gagal(E,raw){setLog(E,raw,K.inbox.filter(x=>x.st=='diekspor').map(x=>x.id));PRT.log=[];
+ $('#hasil').innerHTML='<div class=card><b class=err>Ditolak ('+E.length+' masalah, tidak ada yang diimpor):</b><ul>'+E.slice(0,30).map(e=>'<li>'+esc(e)+'</li>').join('')+'</ul>'+tombolLog+'</div>'}
+function hasilTanya(tq){const ids=Object.keys(tq);setLog([],'',ids);
+ $('#hasil').innerHTML='<div class=card><b class=ok>'+ids.length+' pertanyaan dari AI tersimpan.</b><ul>'+ids.map(i=>'<li><b>'+esc(i)+'</b>: '+esc(tq[i].join(' / '))+'</li>').join('')+'</ul><p class=muted>Jawab di chat AI (atau lengkapi catatannya di tab Catat), lalu salin CSV barunya.</p>'+tombolLog+'</div>'}
+function impor(raw){const e=ekstrak(raw),sp=splitPro(e.pro),tq=parseTanya(sp.q),nS=simpanSaran(sp.s),strict=STRICT(),R=parseCSV(rapikan(e.csv));
+ if(!R.length){if(Object.keys(tq).length){simpanTanya(tq);return hasilTanya(tq)}
+  if(nS||sp.s.length){hdr();return $('#hasil').innerHTML=`<div class=card><b class=ok>💡 ${nS} saran update tersimpan di Kelola › Pengaturan.</b>${nS<sp.s.length?`<p class=muted>${sp.s.length-nS} saran sama/ditolak sebelumnya dilewati.</p>`:''}</div>`}return gagal(['Tidak ada CSV yang terbaca. Pastikan yang ditempel berisi blok ```csv dari AI.'],raw)}
+ const hd=R[0][0].trim()=='id_input',h=hd?R[0].map(s=>s.trim()).join(','):'',nk=hd?([KOLOM.length,17,16,15,6].find(x=>h==KOLOM.slice(0,x).join(','))||0):KOLOM.length;
+ if(!nk)return gagal(['Header/kolom tidak cocok. Harus persis: '+KOLOM.join(',')+' (yang terbaca: '+h.slice(0,200)+')'],raw);
+ const D=hd?R.slice(1):R,off=hd?2:1,G=new Map(),c=ctxA(),inb=id=>K.inbox.find(x=>x.id==id);
+ D.forEach((cl,i)=>{const n='Baris '+(i+off)+': ',id=(cl[0]||'').trim()||'(kosong)',g=G.get(id)||{id,rows:[],err:[],raw:[]};G.set(id,g);g.raw.push(cl.join(','));
+  if(cl.length!=nk)return g.err.push(n+'baris terpotong ('+cl.length+' kolom, harus '+nk+'). Salin ulang dari baris ini.');
+  const o={};KOLOM.forEach((k,x)=>o[k]=x<nk?cl[x].trim():'');const nt=inb(id);
+  if(!nt)g.err.push(n+'id_input tidak dikenal: '+id);else if(nt.tgl!=o.tanggal)g.err.push(n+'tanggal ('+o.tanggal+') beda dari catatan ('+nt.tgl+')');
+  validBaris(o,nk,n).forEach(m=>g.err.push(m));g.rows.push(o)});
+ const ada=new Set(K.jurnal.map(keyOf)),plan=new Map(),cic=[],okG=[],bad=[],skip=[];let cur=K.jurnal.slice(),dup=0;
+ const urut=[...G.values()].sort((a,b)=>{const ta=(inb(a.id)||{}).tgl||'',tb=(inb(b.id)||{}).tgl||'';return ta<tb?-1:ta>tb?1:a.id<b.id?-1:1});
+ for(const g of urut){const nt=inb(g.id);
+  // SATU CATATAN = SATU TRANSAKSI: catatan yang sudah selesai (dan tidak minta tinjau ulang) tidak pernah dimasukkan dua kali
+  if(nt&&nt.st=='selesai'&&!isUl(nt)){skip.push(g);continue}
+  if(g.err.length||!nt){bad.push(g);continue}
+  const old=K.jurnal.filter(j=>j.id_input==g.id);
+  if(old.some(j=>j.cicilan_tenor||j.akun_debit=='2-120')){skip.push(g);continue}   // cicilan dikelola tab Cicilan
+  g.rep=old.length>0;g.old=old;
+  hpCek(nt,g.rows.map(o=>Object.assign({},o)),c).forEach(m=>g.err.push(m.replace(/^[^:]*: /,'')));
+  g.t=g.rows.map(o=>terapSub(tipe(o)));
+  if(g.t.some(r=>r.akun_debit=='2-120'&&!r.cicilan_tenor)){const m=(nt.teks||'').match(/\(kode (T-\d{6}-\d{3})\)/),cc=m&&K.cicilan.find(x=>x.id==m[1]);
+   if(!cc)g.err.push('pembayaran cicilan butuh "(kode T-...)" di catatan; buat lewat tombol Bayar di tab Cicilan');
+   else if(cc.paid+(plan.get(cc)||0)>=cc.tenor)g.err.push('cicilan '+cc.nama+' sudah lunas / melebihi tenor');else g.cc=cc}
+  const base=g.rep?cur.filter(j=>j.id_input!=g.id):cur,adaG=g.rep?new Set(base.map(keyOf)):ada;   // tinjau ulang: baris lama diganti, bukan ditambah
+  const lk=new Set(),fresh=[];g.t.forEach(r=>{const k=keyOf(r);if(adaG.has(k)||lk.has(k)){dup++;return}lk.add(k);fresh.push(r)});g.fresh=fresh;
+  if(g.rep&&!fresh.length)g.err.push('tinjau ulang: CSV tidak berisi baris untuk catatan ini');
+  if(g.rep)fresh.forEach(r=>{const o=old.find(q=>q.akun_debit==r.akun_debit&&q.akun_kredit==r.akun_kredit&&q.jumlah==r.jumlah);if(!o)return;   // pertahankan hasil edit manual
+   if(o.sk=='m'){r.subkategori=o.subkategori;r.sk='m'}['tempat','kegiatan','catatan_lain'].forEach(f=>{if(!r[f]&&o[f]&&!/^RAGU/i.test(o[f]))r[f]=o[f]})});
+  const nxt=base.concat(fresh);
+  if(!g.err.length)hpNeg(cur,nxt).forEach(m=>g.err.push(m));
+  if(g.err.length){bad.push(g);continue}
+  cur=nxt;if(g.rep){ada.clear();cur.forEach(j=>ada.add(keyOf(j)))}else fresh.forEach(r=>ada.add(keyOf(r)));if(g.cc)plan.set(g.cc,(plan.get(g.cc)||0)+1);
+  const r0=fresh.find(r=>r.cicilan_tenor);if(r0&&!K.cicilan.some(x=>x.id==g.id)&&!cic.some(x=>x.id==g.id))cic.push({id:g.id,nama:r0.keterangan,pokok:r0.jumlah,tenor:r0.cicilan_tenor,cicil:r0.cicilan_per_bulan,mulai:r0.cicilan_jatuh_tempo,bayar:r0.cicilan_akun_bayar,paid:0});
+  g.ul=alasanUlang(nt,fresh,tq[g.id],g.rep,c);
+  okG.push(g)}
+ const commit=okG.length>0&&(!strict||!bad.length);
+ if(commit){snap('Impor');okG.forEach(g=>{if(g.rep)K.jurnal=K.jurnal.filter(j=>j.id_input!=g.id);K.jurnal.push(...g.fresh);if(g.cc){g.cc.paid++;(g.cc.bayarIds=g.cc.bayarIds||[]).push(g.id)}});K.cicilan.push(...cic);
+  const gm=new Map(okG.map(g=>[g.id,g]));
+  K.inbox.forEach(x=>{const g=gm.get(x.id);if(!g)return;delete x.tanya;
+   if(g.ul.length){x.st='ulang';x.ulang={r:g.ul,n:g.rep?(((x.ulang||{}).n)||0)+1:0}}else{x.st='selesai';delete x.ulang}});
+  bufSet('');const bx=$('#csv');if(bx)bx.value=''}
+ skip.forEach(g=>{const x=inb(g.id);if(x&&x.st!='selesai'){x.st='selesai';delete x.ulang;delete x.tanya}});
+ simpanTanya(tq);hdr();
+ const touched=new Set([...G.keys(),...Object.keys(tq)]),bgs=new Set(K.inbox.filter(x=>touched.has(x.id)&&x.bg).map(x=>x.bg));
+ const acc=new Set(commit?okG.map(g=>g.id):[]);
+ const miss=K.inbox.filter(x=>x.st=='diekspor'&&!acc.has(x.id)&&!G.has(x.id)&&!tq[x.id]&&(bgs.size?bgs.has(x.bg):true));
+ const E=[];bad.forEach(g=>g.err.forEach(m=>E.push(g.id+' → '+m)));
+ if(!commit&&okG.length)E.push('Mode "semua atau tidak sama sekali": tidak ada yang diimpor karena ada catatan bermasalah.');
+ miss.forEach(x=>E.push(x.id+' → catatan belum tercakup di CSV (tidak ada barisnya)'));
+ const ids=[...bad.map(g=>g.id),...miss.map(x=>x.id),...Object.keys(tq),...(commit?[]:okG.map(g=>g.id))].filter(i=>inb(i)&&inb(i).st!='selesai');
+ const csvTolak=[KOLOM.join(','),...bad.flatMap(g=>g.raw),...(commit?[]:okG.flatMap(g=>g.raw))].join('\n');
+ setLog(E,csvTolak,ids);PRT.log=[];
+ const nb=commit?okG.reduce((s,g)=>s+g.fresh.length,0):0,nRep=commit?okG.filter(g=>g.rep).length:0,nUl=commit?okG.filter(g=>g.ul.length).length:0;
+ let h2='<div class=card>'+(commit?`<b class=ok>Berhasil: ${nb} baris jurnal dari ${okG.length} catatan diimpor${nRep?' ('+nRep+' menggantikan baris lama, tanpa duplikat)':''}${dup?', '+dup+' duplikat dilewati':''}${cic.length?', '+cic.length+' cicilan didaftarkan':''}${okG.filter(g=>g.cc).length?', '+okG.filter(g=>g.cc).length+' pembayaran cicilan tercatat':''}.</b>`:`<b class=err>Tidak ada yang diimpor.</b>`);
+ if(nS)h2+=`<p class=ok>💡 ${nS} saran update dari AI tersimpan di Kelola › Pengaturan.</p>`;
+ if(skip.length)h2+=`<p class=muted>${skip.length} catatan sudah masuk sebelumnya: dilewati supaya tidak ada transaksi ganda (${skip.slice(0,4).map(g=>esc(g.id)).join(', ')}${skip.length>4?'…':''}).</p>`;
+ if(nUl)h2+=`<p class=wa>🔁 ${nUl} catatan <b>lolos tapi masih perlu ditinjau</b>. Jurnalnya sudah tercatat dan ikut di salinan prompt berikutnya (bagian Ekspor di atas):</p><ul>`+okG.filter(g=>g.ul.length).slice(0,10).map(g=>`<li><b>${esc(g.id)}</b> ${esc((inb(g.id)||{}).teks||'')}<br><small>${g.ul.slice(0,3).map(esc).join(' · ')}</small></li>`).join('')+'</ul><p class=muted>Tidak perlu ditinjau? Ketuk ✓ pada catatannya.</p>';
+ if(bad.length)h2+=`<p class=err>${bad.length} catatan ditolak:</p><ul>`+bad.slice(0,15).map(g=>{const nt=inb(g.id);return `<li><b>${esc(g.id)}</b>${nt?' '+esc(nt.teks):''}<br>${g.err.slice(0,3).map(esc).join('<br>')}</li>`}).join('')+'</ul>';
+ if(miss.length)h2+=`<p class=err>${miss.length} catatan belum tercakup di CSV: ${miss.map(x=>esc(x.id)).join(', ')}</p>`;
+ if(Object.keys(tq).length)h2+=`<p class=err>${Object.keys(tq).length} pertanyaan dari AI:</p><ul>`+Object.keys(tq).map(i=>`<li><b>${esc(i)}</b>: ${esc(tq[i].join(' / '))}</li>`).join('')+'</ul>';
+ if(bad.length||miss.length||Object.keys(tq).length)h2+=tombolLog;else if(commit&&!nUl)h2+='<p class=ok>✔ Semua catatan terekspor sudah masuk.</p>';
+ h2+='</div>';
+ if(commit){const tv=($('#teks')||{}).value,ai=$('#ai');show('catat');const t2=$('#teks');if(t2&&tv)t2.value=tv;const a2=$('#ai');if(a2)a2.open=true}
+ $('#hasil').innerHTML=h2}
+/* Alasan "lolos tapi tinjau ulang": jurnal sudah tercatat, tetapi pemrosesan AI sekali belum cukup. Maks 2 putaran tinjau ulang per catatan. */
+function alasanUlang(nt,rows,tq,rep,c){const R=[],n=rep?(((nt.ulang||{}).n)||0)+1:0;
+ const rr=rows.filter(r=>!r.cicilan_tenor&&r.akun_debit!='2-120');if(!rr.length||n>=2)return R;
+ rr.forEach(r=>{const m=String(r.catatan_lain||'').match(/^\s*RAGU\s*:?\s*(.*)$/i);if(m)R.push('AI ragu: '+(m[1]||'perlu ditinjau').slice(0,100))});
+ if(rr.some(r=>r.akun_debit=='5-900'||/\?\s*$/.test(r.keterangan)))R.push('Kategori belum pasti (Beban Lain-lain)');
+ const nos=[...new Set(rr.filter(r=>AK[r.akun_debit]&&AK[r.akun_debit][2]=='Beban'&&!r.subkategori&&r.akun_debit!='5-900').map(r=>r.item))];
+ if(nos.length)R.push('Sub kategori belum cocok: '+nos.slice(0,3).join(', '));
+ try{const a=analisisHP(nt.teks,{jenis:nt.jenis,known:c&&c.known,S:c&&c.S});if(a&&a.jenis&&a.yakin!='tinggi')R.push('Arah utang/piutang kurang yakin')}catch(e){}
+ if(tq&&tq.length)R.push('AI bertanya: '+tq[0].slice(0,100));
+ return [...new Set(R)]}
+
+/* ---------- LAPORAN ---------- */
+function hitung(f){const M={};K.jurnal.filter(f).forEach(j=>{(M[j.akun_debit]=M[j.akun_debit]||{d:0,k:0}).d+=j.jumlah;(M[j.akun_kredit]=M[j.akun_kredit]||{d:0,k:0}).k+=j.jumlah});return M;}
+const bal=(M,a)=>{const m=M[a[0]]||{d:0,k:0};return(a[2]=='Aset'||a[2]=='Beban')?m.d-m.k:m.k-m.d};
+const grp=(M,t)=>COA.filter(a=>a[2]==t).map(a=>[a,bal(M,a)]).filter(x=>x[1]);
+const tot=l=>l.reduce((s,x)=>s+x[1],0);
+const tb=r=>'<table>'+r.map(x=>'<tr'+(x.b?' class=b':'')+'>'+x.c.map((v,i)=>`<td class="${i?'n':''}">${v}</td>`).join('')+'</tr>').join('')+'</table>';
+const rows=l=>l.map(([a,v])=>({c:[nm(a[0]),rp(v)]}));
+const gantiBulan=d=>{bulan=bln(bulan,d);show()};
+function vLaporan(){
+ const S=hitung(j=>j.tanggal<=bulan+'-31'),P=hitung(j=>j.tanggal.startsWith(bulan));
+ const pen=grp(P,'Pendapatan'),beb=grp(P,'Beban'),A=grp(S,'Aset'),L=grp(S,'Liabilitas'),E=grp(S,'Ekuitas');
+ const laba=tot(grp(S,'Pendapatan'))-tot(grp(S,'Beban')),eq=tot(E)+laba,ta=tot(A),tl=tot(L);
+ const lr=tot(pen)-tot(beb),jr=K.jurnal.filter(j=>j.tanggal.startsWith(bulan)).sort((a,b)=>a.tanggal<b.tanggal?-1:1);
+ return `<div class=mnav><button onclick="gantiBulan(-1)" aria-label=Sebelumnya>‹</button><input type=month value="${bulan}" onchange="bulan=this.value||bulan;show()"><button onclick="gantiBulan(1)" aria-label=Berikutnya>›</button></div>
+ <div class=hero><small>Laba (Rugi) Bersih · ${bulan}</small><b class=big>${rp(lr)}</b><div class=stats><div><small>Pendapatan</small><b>${rp(tot(pen))}</b></div><div><small>Beban</small><b>${rp(tot(beb))}</b></div><div><small>Kekayaan</small><b>${rp(ta-tl)}</b></div></div></div>
+ ${grafik(P,beb)}<div class=card><h3>Laba Rugi ${bulan}</h3>${tb([{c:['Pendapatan',''],b:1},...rows(pen),{c:['Total Pendapatan',rp(tot(pen))],b:1},{c:['Beban',''],b:1},...rows(beb),{c:['Total Beban',rp(tot(beb))],b:1},{c:['Laba (Rugi) Bersih',rp(lr)],b:1}])}
+ ${tot(pen)?`<p class=muted>Rasio tabungan: ${Math.round(lr/tot(pen)*100)}%</p>`:''}</div>
+ <div class=card><h3>Neraca per akhir ${bulan}</h3>${tb([{c:['Aset',''],b:1},...rows(A),{c:['Total Aset',rp(ta)],b:1},{c:['Liabilitas',''],b:1},...rows(L),{c:['Total Liabilitas',rp(tl)],b:1},{c:['Ekuitas',''],b:1},...rows(E),{c:['Laba Ditahan s.d. periode',rp(laba)],b:0},{c:['Total Ekuitas',rp(eq)],b:1},{c:['Liabilitas + Ekuitas',rp(tl+eq)],b:1}])}
+ <p class="${ta==tl+eq?'ok':'err'}">${ta==tl+eq?'✔ Neraca seimbang':'✘ Neraca TIDAK seimbang (cek data)'}</p></div>
+ <div class=card><h3>Buku Jurnal ${bulan} (${jr.length})</h3><div class=scroll>${tb(jr.map(j=>({c:[j.tanggal.slice(5)+' '+esc(j.keterangan)+vTag(j)+vMeta(j)+`<br><small>D ${j.akun_debit} · K ${j.akun_kredit}</small>`,rp(j.jumlah)]})))}</div></div>`;}
+
+/* ---------- ATUR ---------- */
+function vAtur(){const done=c=>K.jurnal.some(x=>x.id_input.startsWith('SA-'+c+'-')),shown={};
+ const op=COA.filter(a=>(a[2]=='Aset'||a[2]=='Liabilitas')&&!['1-130','1-140','2-110','2-120'].includes(a[0])).map(a=>{const c=a[0],nb=SLOT.includes(c)&&!K.nama[c];
+  if(done(c))return `<option disabled>${c} ${esc(nm(c))} - sudah diisi</option>`;
+  if(nb){const t=c<'1-12'?'Bank':'E-Wallet';if(shown[t])return '';shown[t]=1;return `<option value="${c}">${t} (beri nama)</option>`}
+  return `<option value="${c}">${c} ${esc(nm(c))}</option>`}).join('');
+ return `${atSaran()}<div class=card><h3>Saldo Awal</h3><p class=muted>Tambah saldo awal untuk akun lain di sini; tiap akun hanya bisa diisi sekali (ubah nilainya lewat daftar di bawahnya atau batalkan lewat Undo). Hutang, piutang, cicilan, dan tabungan yang sudah berjalan dicatat lewat tab Catat.</p><select id=sa onchange="cekSA()">${op}</select><input id=sn maxlength=20 placeholder="Nama bank / e-wallet" style="display:none"><input id=sj type=number inputmode=numeric placeholder="Saldo (Rp)"><input id=st type=date value="${hariIni()}"><button class=pri onclick="saldoAwal()">Simpan saldo awal</button></div>
+ ${atSaldoList()}${atNama()}${atBudget()}<div class=card><h3>⚙️ Setelan</h3><label class=sw><input type=checkbox ${DUM?'checked':''} onchange="modeDummy(this.checked)"><i></i><span>Mode data dummy (uji coba)<br><small>${DUM?'AKTIF: data terpisah dari data asli.':'Mati: memakai data asli.'} Alat dummy muncul di tab Ekspor/Impor.</small></span></label></div><div class=card><h3>Data</h3><button onclick="backup()">⬇️ Backup JSON</button> <button onclick="expCSV()">⬇️ Jurnal CSV</button><br><label>Restore backup <input type=file accept=.json onchange="restore(this)"></label><br><button class=red onclick="reset()">Hapus semua data</button>
+ <p class=muted>Data hanya tersimpan di perangkat ini. Backup rutin!</p></div>`;}
+function atSaldoList(){const L=K.jurnal.map((j,i)=>[j,i]).filter(([j])=>String(j.id_input).startsWith('SA-'));if(!L.length)return '';
+ return `<div class=card><h3>Saldo awal tercatat</h3><p class=muted>Ketuk Ubah untuk mengganti tanggal atau jumlah.</p>${L.map(([j,i])=>`<div class=gh style="align-items:center;margin:6px 0"><span>${esc(j.keterangan.replace('Saldo Awal ',''))}<br><small>${j.tanggal}</small></span><span>${rp(j.jumlah)} <button class=x onclick="ubahSA(${i})">✎ Ubah</button></span></div>`).join('')}</div>`}
+function cekSA(){const c=$('#sa')&&$('#sa').value,e=$('#sn');if(e)e.style.display=c&&SLOT.includes(c)&&!K.nama[c]?'':'none'}
+function namaValid(N){const s=new Set();for(const a of COA){const x=(N[a[0]]||a[1]).toLowerCase();if(s.has(x))return false;s.add(x)}return Object.values(N).every(v=>v.length<=20&&!/[,|"\n]/.test(v))}
+function atNama(){if(!Object.keys(K.nama).length)return '';if(!namaBuka)return `<div class=card><h3>Nama Bank & E-Wallet</h3><button onclick="namaBuka=1;show()">✏️ Ubah nama akun</button></div>`;return `<div class=card><h3>Nama Bank & E-Wallet</h3><p class=muted>Nama dipakai di laporan dan menjadi alias di prompt ekspor.</p>${SLOT.map(c=>`<label class=bl>${AK[c][1]}<input data-n="${c}" maxlength=20 value="${esc(K.nama[c]||'')}" placeholder="(belum bernama)"></label>`).join('')}<button class=pri onclick="simpanNama()">Simpan nama</button> <button onclick="namaBuka=0;show()">Tutup</button></div>`}
+function simpanNama(){const N={};document.querySelectorAll('[data-n]').forEach(e=>{const v=e.value.trim();if(v)N[e.dataset.n]=v});
+ if(!namaValid(N))return info('Nama tidak valid: maks 20 karakter, tanpa koma/tanda kutip, tidak boleh kembar.');snap('Penamaan akun');K.nama=N;namaBuka=0;simpan();show();}
+const saAda=()=>K.jurnal.some(x=>String(x.id_input).startsWith('SA-'));
+const tulisSA=(a,j,t)=>{const ast=AK[a][2]=='Aset';K.jurnal.push(J({id_input:'SA-'+a+'-'+t,tanggal:t,keterangan:'Saldo Awal '+nm(a),akun_debit:ast?a:'3-100',akun_kredit:ast?'3-100':a,jumlah:j}))};
+/* Kartu Saldo Awal di awal tab Catat: hilang otomatis setelah saldo awal diisi (ubah lewat Kelola > Pengaturan) */
+function vSaldoAwal(){if(saAda()||K.saSkip)return '';
+ const R=[['1-100','Kas Tunai',0],['1-110','Rekening Bank',1],['1-120','E-Wallet',1]];
+ return `<div class=card id=sacard><h3>💰 Saldo awal</h3><p class=muted>Isi saldo yang Anda miliki sekarang agar laporan langsung benar. Boleh diisi sebagian. Setelah tersimpan, bagian ini hilang dan Catat kembali seperti semula; untuk mengubah atau menambah akun lain, buka Kelola › Pengaturan.</p>
+ ${R.map(([c,l,s])=>`<label class=muted>${l}${s&&!K.nama[c]?`<input id="san_${c}" maxlength=20 placeholder="Nama (mis. BCA, GoPay)">`:s?` · <b>${esc(nm(c))}</b>`:''}<input id="sa_${c}" type=number inputmode=numeric min=0 placeholder="Saldo (Rp), kosongkan bila tidak ada"></label>`).join('')}
+ <label class=muted>Tanggal saldo<input id=sat type=date value="${hariIni()}"></label>
+ <button class=pri onclick="saldoAwalCatat()">Simpan saldo awal</button><button class=x style="width:100%;margin-top:6px" onclick="lewatSA()">Nanti saja (bisa diisi di Pengaturan)</button></div>`}
+function saldoAwalCatat(){const t=$('#sat').value;if(!t)return info('Isi tanggal saldo.');
+ const it=['1-100','1-110','1-120'].map(c=>({c,j:+$('#sa_'+c).value||0,n:SLOT.includes(c)&&$('#san_'+c)?$('#san_'+c).value.trim():''})).filter(o=>o.j);
+ if(!it.length)return info('Isi minimal satu saldo (lebih dari 0).');
+ if(it.some(o=>!Number.isInteger(o.j)||o.j<=0))return info('Saldo harus bilangan bulat lebih dari 0.');
+ const N=Object.assign({},K.nama);for(const o of it){if(SLOT.includes(o.c)&&!N[o.c]){if(!o.n)return info('Beri nama untuk '+AK[o.c][1]+' (maks 20 karakter).');N[o.c]=o.n}}
+ if(!namaValid(N))return info('Nama tidak valid: maks 20 karakter, tanpa koma/tanda kutip, tidak boleh kembar.');
+ snap('Saldo awal');K.nama=N;it.forEach(o=>tulisSA(o.c,o.j,t));simpan();show();toast('Saldo awal tersimpan ✓')}
+function lewatSA(){snap('Lewati saldo awal');K.saSkip=1;simpan();show()}
+function ubahSA(i){edIdx=i;show('jurnal')}
+function saldoAwal(){const a=$('#sa').value,j=+$('#sj').value,t=$('#st').value;if(!a)return;if(!(j>0))return info('Isi saldo > 0');if(!t)return info('Isi tanggal');
+ if(K.jurnal.some(x=>x.id_input.startsWith('SA-'+a+'-')))return info('Akun ini sudah diisi. Batalkan lewat Undo.');
+ let nama='';if(SLOT.includes(a)&&!K.nama[a]){nama=$('#sn').value.trim();if(!nama||!namaValid(Object.assign({},K.nama,{[a]:nama})))return info('Beri nama bank/e-wallet (maks 20 karakter, tanpa koma, tidak kembar).')}
+ snap('Saldo awal '+(nama||nm(a)));if(nama)K.nama[a]=nama;
+
+ tulisSA(a,j,t);simpan();show();toast('Saldo awal tersimpan ✓')}
+function dl(n,t,m){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:m}));a.download=n;a.click();}
+function backup(){dl('backup-keuangan-'+hariIni()+'.json',JSON.stringify(K),'application/json');}
+function expCSV(){const q=v=>/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;dl('jurnal-'+hariIni()+'.csv',[KOLOM.join(','),...K.jurnal.map(j=>KOLOM.map(c=>q(String(c=='mata_uang'?(j[c]||'IDR'):(j[c]??'')))).join(','))].join('\n'),'text/csv');}
+function restore(el){el.files[0].text().then(t=>{let d;try{d=JSON.parse(t)}catch(e){return info('File tidak valid')}if(!d.jurnal||!d.inbox)return info('File tidak valid');
+ ask('Timpa data saat ini dengan backup ini?',()=>{snap('Restore backup');Object.keys(K).forEach(k=>delete K[k]);Object.assign(K,BASE(),d);migrasi();simpan();show();toast('Backup dipulihkan')},0,'Timpa')});}
+function reset(){ask('Hapus SEMUA data'+(DUM?' dummy':'')+'?',()=>ask('Benar-benar yakin? Aksi ini masih bisa dibatalkan lewat Undo.',()=>{snap('Reset data');Object.keys(K).forEach(k=>delete K[k]);Object.assign(K,BASE());simpan();show();toast('Data dihapus')},0,'Hapus semua'),0,'Lanjut')}
+function modeDummy(on){ask(on?'Aktifkan mode DUMMY?\nAplikasi akan memakai data uji coba yang terpisah. Data asli tidak tersentuh.':'Kembali ke data ASLI?\nData dummy tetap tersimpan terpisah.',()=>{localStorage.setItem('keu-mode',on?'dummy':'');location.reload()},()=>show(),on?'Aktifkan':'Kembali')}
+
+if(DUM){document.body&&document.body.classList.add('dummy');const b=$('#badge');if(b)b.textContent='DUMMY'}
+show();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
