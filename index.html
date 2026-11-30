@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="id"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Catat Oy!</title>
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -113,9 +113,77 @@ nav button .dot{position:absolute;margin:-14px 0 0 24px;width:9px;height:9px;bor
 .warn{border:1px solid #f59e0b55;background:#f59e0b14;border-radius:14px;padding:10px 12px;margin-top:10px}.warn p{margin:8px 0}
 .dr{padding:8px 0;cursor:pointer;border-bottom:1px solid var(--line)}.dr:active{background:var(--pt)}.hpc{color:var(--p)}.sim{margin:8px 0}
 [hidden]{display:none!important}
+
+/* ===== v11: visual laporan & kategori ===== */
+:root{--hh:60px}
+button:focus-visible,summary:focus-visible,.dr:focus-visible,input:focus-visible{outline:2px solid var(--p2);outline-offset:2px}
+.lapbar{position:sticky;top:var(--hh);z-index:15;margin:-14px -14px 12px;padding:10px 14px 8px;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.lapbar .mnav{margin-bottom:8px}.lapbar .mnav input{min-height:40px;padding:6px 10px}.lapbar .mnav button{min-height:40px;width:42px}
+.lapbar .mnav button.now{width:auto;padding:0 12px;font-size:12.5px;background:var(--pt);color:var(--p);border:0;border-radius:99px;min-height:34px}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;padding:3px;background:var(--c);border:1px solid var(--line);border-radius:14px}
+.seg button{margin:0;min-height:36px;padding:4px 2px;border:0;background:none;border-radius:11px;font-size:12.5px;color:var(--m);white-space:nowrap}
+.seg button.on{background:var(--p);color:#fff;box-shadow:0 4px 12px -6px var(--p)}
+.seg em{font-style:normal;font-size:10px;margin-left:4px;background:#ffffff33;border-radius:99px;padding:1px 5px}.seg button:not(.on) em{background:var(--pt);color:var(--p)}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start}.lgrid>.card{margin:0}.lgrid1 .card{margin-bottom:0}
+.card.emp{text-align:center;padding:26px 16px}.card.emp button{margin-top:6px}
+.dsplit{display:grid;gap:12px;margin:10px 0 6px}
+.dchart{display:grid;place-items:center}.donut{width:min(210px,62vw);height:auto}.ring{width:84px;height:84px;flex:0 0 84px}
+.trk{fill:none;stroke:var(--line);stroke-width:18}circle.sgm{fill:none;stroke-width:18}
+circle.arc{fill:none;stroke-width:10;stroke-linecap:round}circle.arc.ok{stroke:var(--ok)}circle.arc.wa{stroke:#d97706}circle.arc.er{stroke:var(--er)}
+.dc1{fill:var(--t);font:800 17px system-ui}.dc2{fill:var(--m);font:600 9px system-ui}
+.dr2{display:grid;grid-template-columns:12px 1fr auto 14px;gap:2px 10px;align-items:center;padding:10px 4px;border-radius:12px}
+.dr.dr2:hover,.itm>summary:hover{background:var(--pt)}
+.dr2 .dot,.fr .dot{width:12px;height:12px;border-radius:4px;display:block}
+.dn{min-width:0}.dn b{display:block;font-weight:600;overflow-wrap:anywhere}.dn small,.da small{display:block;color:var(--m);font-size:12px}
+.da{text-align:right}.da b{display:block;font-weight:700}.ch{color:var(--m);font-size:20px;line-height:1;transition:transform .2s}
+.rb{grid-column:2/-1;height:6px;border-radius:99px;background:var(--bg2);overflow:hidden;margin-top:3px}.rb i{display:block;height:100%;border-radius:99px}
+.itm{border-bottom:1px solid var(--line)}.itm>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:12px 1fr auto 14px;gap:2px 10px;align-items:center;padding:10px 4px;border-radius:12px;margin:0}.itm>summary::-webkit-details-marker{display:none}.itm[open]>summary .ch{transform:rotate(90deg)}
+.tx2{display:grid;grid-template-columns:44px 1fr auto;gap:8px;padding:6px 4px 6px 26px;font-size:13.5px;border-top:1px dashed var(--line)}.tx2 small{color:var(--m)}
+.trail{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-bottom:6px;color:var(--m)}.trail b{font-size:13px}
+.tr{margin:0;width:auto;min-height:32px;padding:2px 11px;border-radius:99px;background:var(--pt);color:var(--p);border:0;font-size:13px}
+.dh{font-size:17px;margin:4px 0 2px}
+.dl{font-size:11px;font-weight:700;padding:1px 6px;border-radius:99px;background:var(--bg2);color:var(--m);white-space:nowrap}.dl.bd{color:var(--er);background:#ef444418}.dl.gd{color:var(--ok);background:#22c55e18}.dl.nw{color:var(--p);background:var(--pt)}
+.cf{display:flex;align-items:center;gap:14px;margin:6px 0 8px}.cfb{flex:1;min-width:0}.cfr{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-top:6px;align-items:center}.cfr span{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.hb{height:10px;border-radius:99px;background:var(--bg2);border:1px solid var(--line);overflow:hidden;margin:3px 0 2px}.hb i{display:block;height:100%;border-radius:99px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.g-ok{background:linear-gradient(90deg,#4ade80,#15803d)}.g-wa{background:linear-gradient(90deg,#fbbf24,#d97706)}.g-er{background:linear-gradient(90deg,#fb7185,#dc2626)}
+.bgt{font-size:18px;display:block}.bgt small{font-size:12px;font-weight:400}.ag small{display:block;text-align:right;font-size:12px}
+.stk{display:flex;gap:2px;height:16px;border-radius:99px;overflow:hidden;margin:6px 0 10px;background:var(--bg2)}.stk i{display:block;min-width:2px}
+.fr{display:grid;grid-template-columns:12px 1fr auto;gap:2px 10px;align-items:center;padding:6px 2px;font-size:14px}.fr b{font-weight:600}.fr .rb{height:5px}
+.sub{display:flex;justify-content:space-between;font-size:13px;font-weight:700;color:var(--m);margin:12px 2px 2px}.sub b{color:var(--t)}
+.sum{display:flex;justify-content:space-between;padding:8px 2px;border-top:1px solid var(--line);margin-top:4px;font-weight:700}.sum.big2{font-size:16px;border-top:2px solid var(--line)}
+.chk{font-weight:600;margin:10px 0 0}
+.lnk{width:100%;margin:6px 0 0;background:none;border:0;color:var(--p);font-size:13.5px}
+.tren2{width:100%;height:auto;display:block}.tren2 .gl{stroke:var(--line);stroke-width:1;stroke-dasharray:3 3}.tren2 .tl{fill:var(--m);font:500 9px system-ui}.tren2 .tl.cur{fill:var(--p);font-weight:800}.tren2 .tv{fill:var(--t);font:700 9px system-ui}.tren2 .hl{fill:var(--pt)}.tren2 .bi{fill:var(--ok)}.tren2 .bo{fill:var(--er)}
+.lg-ok{color:var(--ok)}.lg-er{color:var(--er)}
+.jh{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:2px}
+.jr{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px dashed var(--line)}.jr:last-child{border:0}.jr>span{min-width:0;overflow-wrap:anywhere}.jr b{white-space:nowrap}
+body.kb nav,body.kb #fab{display:none}
+@media(min-width:900px){main{max-width:900px;margin-left:216px}.donut{width:200px}.dsplit{grid-template-columns:210px 1fr;align-items:start}}
+@media(min-width:640px){.dsplit{grid-template-columns:200px 1fr;align-items:start}}
+/* ponsel landscape: rail navigasi di kiri, konten melebar, safe-area notch */
+@media (orientation:landscape) and (max-height:540px){
+ html{scroll-padding-top:calc(var(--hh) + 8px)}
+ body{padding-bottom:16px}
+ header{padding:calc(5px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 5px calc(14px + env(safe-area-inset-left))}
+ h1{font-size:16px}svg.logo{flex-basis:26px;width:26px;height:26px}
+ header button.ic{width:34px;height:34px;min-height:34px;font-size:15px}
+ nav{position:fixed;left:calc(8px + env(safe-area-inset-left));right:auto;top:calc(var(--hh) + 8px);bottom:calc(8px + env(safe-area-inset-bottom));width:72px;max-width:none;margin:0;padding:5px;grid-template-columns:1fr;grid-auto-rows:1fr;border-radius:20px;gap:2px}
+ nav button{min-height:0;padding:3px 0;gap:2px;font-size:10.5px;flex-direction:column;justify-content:center}
+ nav button .pl{width:44px;height:26px}nav button svg{width:20px;height:20px}
+ main{max-width:none;margin:0;padding:10px calc(14px + env(safe-area-inset-right)) 76px calc(96px + env(safe-area-inset-left))}
+ .lapbar{margin:-10px -14px 10px -10px;padding:8px 14px 6px 10px;display:flex;gap:10px;align-items:center}.lapbar .mnav{margin:0;flex:1}.lapbar .seg{flex:1.4}
+ .hero{padding:12px 16px;display:grid;grid-template-columns:auto 1fr;gap:4px 18px;align-items:center}.hero .big{margin:0;font-size:26px}.hero>small{grid-column:1}.hero .stats{grid-column:2;grid-row:1/3}
+ #fab{right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));width:46px;height:46px;min-height:46px;font-size:26px}
+ #toast{bottom:16px}
+ .mb{align-items:flex-start;overflow:auto;padding:10px}.md{max-height:calc(100vh - 20px);overflow:auto;margin:auto}
+ .donut{width:170px}.dsplit{grid-template-columns:180px 1fr}
+ .lgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ textarea{min-height:56px}
+}
+@media (orientation:landscape) and (max-height:540px) and (min-width:900px){main{padding-left:calc(96px + env(safe-area-inset-left));margin-left:0}}
 </style></head>
 <body><header><h1><svg class=logo viewBox="0 0 512 512" width="32" height="32" role="img" aria-label="Logo Catat Oy!"><rect width="512" height="512" rx="112" fill="#fff"/><g transform="translate(-14 0)" fill="none" stroke-linecap="round"><path d="M340.3 185.3A110 110 0 1 0 340.3 326.7" stroke="#0f766e" stroke-width="54"/><path d="M412 178V286" stroke="#f59e0b" stroke-width="48"/><circle cx="412" cy="350" r="27" fill="#f59e0b" stroke="none"/></g></svg> Catat Oy! <span id=badge></span></h1><div id=ub><button id=sync class=ic onclick="show('tukar')" title="Sinkron dengan AI (ekspor / impor)" aria-label="Sinkron dengan AI">🔄<b id=sb hidden></b></button><button id=undo class=ic onclick="undo()" disabled title="Undo" aria-label="Undo">↩</button><button id=redo class=ic onclick="redo()" disabled title="Redo" aria-label="Redo">↪</button></div></header><main id="v"></main><nav id="nav" aria-label="Menu utama"></nav><button id=fab hidden aria-label="Catat transaksi baru" title="Catat transaksi baru" onclick="fabCatat()">+</button><div id=modal hidden></div><div id=toast></div>
-<script src="coa.js"></script><script src="analisis.js"></script><script src="fitur.js"></script><script src="app.js"></script>
+<script src="coa.js"></script><script src="analisis.js"></script><script src="fitur.js"></script><script src="app.js"></script><script src="visual.js"></script>
 <script>
 /* ===== Navigasi baru (menimpa show() & hdr() dari app.js, logika bisnis tidak berubah) ===== */
 (function(){
@@ -144,17 +212,22 @@ function vKelola(){
   T('atur','⚙️','Pengaturan','Saldo awal, saran update, anggaran, nama akun, backup, mode dummy',(K.saran&&K.saran.length)?`<span class="pill s-ulang">${K.saran.length} saran</span>`:'');
 }
 
-let prev=null,navI=0;
+let prev=null,navI=0;const SC={};
+window.navTap=function(k){if(GRUP[tab]==k&&tab==k){if(scrollY>60)scrollTo({top:0,behavior:'smooth'});else if(k=='laporan'&&DR&&DR.a){drOpen()}else show(k)}else show(k)};
+const setHH=()=>{const e=document.querySelector('header');if(e)document.documentElement.style.setProperty('--hh',e.offsetHeight+'px')};
+addEventListener('resize',setHH);addEventListener('orientationchange',()=>setTimeout(setHH,200));
+if(matchMedia('(pointer:coarse)').matches){addEventListener('focusin',e=>{if(e.target.matches&&e.target.matches('input:not([type=checkbox]):not([type=radio]):not([type=month]),textarea,select'))document.body.classList.add('kb')});addEventListener('focusout',()=>setTimeout(()=>{if(!document.activeElement||!document.activeElement.matches||!document.activeElement.matches('input,textarea,select'))document.body.classList.remove('kb')},120))}
+
 const TOP=['catat','laporan','jurnal','kelola'];
 try{history.replaceState({i:0,t:'catat'},'')}catch(e){}
 window.goBack=function(fb){if(history.state&&history.state.i>0)history.back();else show(fb||'kelola')};
 window.addEventListener('popstate',e=>{const t=e.state&&e.state.t;window.show(t||'catat',true)});
 window.show=function(t,noPush){
  if(t=='tukar'){show('catat');const e=$('#ai');if(e){e.open=true;setTimeout(()=>{try{e.scrollIntoView({behavior:'smooth',block:'start'})}catch(x){}},80)}return}
- const old=tab;tab=t||tab;if(!GRUP[tab])tab='catat';const g=GRUP[tab];
+ const old=tab;if(prev!==null)SC[old]=scrollY;tab=t||tab;if(!GRUP[tab])tab='catat';const g=GRUP[tab];
  if(!noPush&&prev!==null&&old!==tab){try{const i=(history.state&&history.state.i)||0;if(TOP.includes(tab))history.replaceState({i:0,t:tab},'');else history.pushState({i:i+1,t:tab},'')}catch(e){}}
  const np=pend();
- $('#nav').innerHTML=NAV.map(([k,l,i])=>`<button class="${k==g?'on':''}" onclick="show('${k}')" ${k==g?'aria-current="page"':''}><span class=pl>${i}${k=='catat'&&np?`<b class=nb>${np>99?'99+':np}</b>`:''}</span>${l}</button>`).join('');
+ $('#nav').innerHTML=NAV.map(([k,l,i])=>`<button class="${k==g?'on':''}" onclick="navTap('${k}')" ${k==g?'aria-current="page"':''}><span class=pl>${i}${k=='catat'&&np?`<b class=nb>${np>99?'99+':np}</b>`:''}</span>${l}</button>`).join('');
  const had=isi;let b,crumb='';
  if(tab=='kelola')b=vKelola();
  else{b={catat:vCatat,laporan:vLaporan,jurnal:vJurnal,cicilan:vCicilan,hutang:vHutang,tabungan:vTabungan,atur:vAtur,subkat:vSubkat}[tab]();
@@ -163,7 +236,7 @@ window.show=function(t,noPush){
  $('#fab').hidden=(g=='catat');
  hdr();if(tab=='atur')cekSA();
  if(tab=='catat'&&had){const e=$('#teks');if(e){e.focus();const q=had.indexOf('…');if(e.setSelectionRange&&q>=0)e.setSelectionRange(q,q+1);toast('Isian disiapkan: periksa lalu tekan Simpan')}}
- if(prev!==null&&prev!==tab){try{scrollTo(0,0)}catch(e){}}prev=tab;
+ if(prev!==null&&prev!==tab){try{scrollTo({top:TOP.includes(tab)?(SC[tab]||0):0,behavior:'instant'})}catch(e){}}prev=tab;setHH();
 };
 window.hdr=function(){
  const a=ul(),r=rl(),b=$('#undo'),c=$('#redo'),s=$('#sb'),n=pend();if(!b)return;

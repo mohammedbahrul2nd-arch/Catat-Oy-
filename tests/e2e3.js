@@ -1,0 +1,40 @@
+// Uji v10: instruksi & data dipisah, penanda akhir bagian, tanpa kotak "Informasi yang kurang", pengingat sisa data. Server statis port 8765.
+const {chromium}=require('playwright');
+const ok=(c,m)=>{console.log((c?'  ✔ ':'  ✘ ')+m);if(!c)process.exitCode=1};
+(async()=>{
+ const b=await chromium.launch(),pg=await b.newPage({viewport:{width:420,height:900}}),errs=[];
+ pg.on('pageerror',e=>errs.push(e.message));
+ await pg.goto('http://localhost:8765/index.html');await pg.evaluate(()=>{localStorage.clear();localStorage.setItem('keu-lim','12000')});await pg.reload();
+ await pg.evaluate(()=>{K.tabungan['Dana Darurat']={target:1,tenggat:''};
+  const T=['Membayar cicilan ponsel Rp300.000, dibayar dari bank 1.','Membayar sebagian utang ke Budi Rp500.000, dibayar dari bank 1.'];
+  for(let i=0;i<40;i++)T.push('Membeli bakso seharga Rp'+(10+i)+'.000, dibayar dengan tunai.');
+  T.forEach(t=>{document.querySelector('#teks').value=t;tambah()})});
+ await pg.evaluate(()=>show('tukar'));
+ const txt=await pg.locator('#v').innerText();
+ ok(!/Informasi yang kurang/.test(txt)&&!/perlu dilengkapi/.test(txt),'Ekspor tidak lagi menampilkan "Informasi yang kurang"');
+ const P=await pg.evaluate(()=>PRT.ekspor.map(q=>({k:q.k,n:q.n,t:q.t,len:q.t.length})));
+ ok(P.length>2,'prompt dipecah ('+P.length+' bagian)');
+ ok(P.filter(q=>q.k=='ins').every(q=>q.n==0)&&P.filter(q=>q.k=='data').every(q=>q.n>0),'bagian instruksi tidak memuat data; bagian data tidak memuat instruksi');
+ ok(!P.some(q=>q.k=='mix'),'tidak ada bagian campuran instruksi+data');
+ const firstData=P.findIndex(q=>q.k=='data');ok(P.slice(0,firstData).every(q=>q.k=='ins')&&firstData>0,'urutan: semua instruksi dulu, baru data');
+ ok(P.every((q,i)=>q.t.includes('[AKHIR BAGIAN '+(i+1)+'/'+P.length+']')),'tiap bagian punya penanda [AKHIR BAGIAN n/N]');
+ ok(P.every(q=>q.len<=12000),'tiap bagian <= batas karakter (maks '+Math.max(...P.map(q=>q.len))+')');
+ ok(P.filter(q=>q.k=='data').every(q=>/terpotong/.test(q.t)),'bagian data memerintahkan AI melaporkan baris terpotong');
+ ok(P.filter(q=>q.k=='ins').every(q=>/TERPOTONG/.test(q.t)),'bagian instruksi: AI membalas TERPOTONG bila tanpa penanda');
+ const dataAll=P.filter(q=>q.k=='data').map(q=>q.t).join('\n');
+ ok(/T-\d{6}-001\|/.test(dataAll)&&dataAll.includes('INFO APLIKASI')&&!/melebihi sisa/.test(dataAll.split('INFO APLIKASI')[0].split('\n').filter(l=>/Budi/.test(l)).join('')),'petunjuk pelunasan menjadi INFO (tidak menyuruh AI melewati)');
+ ok(dataAll.includes('BELUM JELAS/KURANG'),'informasi kurang tetap dikirim ke AI sebagai petunjuk untuk ditanyakan AI');
+ // salin semua bagian, impor CSV parsial -> pengingat sisa
+ await pg.evaluate(()=>{PRT.ekspor.forEach((q,i)=>{if(q.ids.length)tandai(q.ids)})});
+ const id0=await pg.evaluate(()=>K.inbox.filter(x=>/bakso/.test(x.teks)).slice(0,2).map(x=>[x.id,x.tgl]));
+ const H='id_input,tanggal,keterangan,akun_debit,akun_kredit,jumlah,subkategori,item,mata_uang,jumlah_asing,kurs,cicilan_tenor,cicilan_per_bulan,cicilan_jatuh_tempo,cicilan_akun_bayar,pihak,tujuan,tempat,kegiatan,catatan_lain';
+ const csv='```csv\n'+H+'\n'+id0.map(([i,t])=>[i,t,'Beli Bakso','5-100','1-100','10000','','Bakso','IDR','','','','','','','','','','',''].join(',')).join('\n')+'\n```';
+ await pg.evaluate(c=>{document.querySelector('#csv')&&0;impor(c)},csv);
+ const h=await pg.locator('#hasil').innerText();
+ ok(/catatan belum selesai diolah/.test(h)&&/Proses data sisa/.test(h),'setelah impor parsial muncul pengingat "belum selesai diolah" + tombol');
+ await pg.evaluate(()=>{const b=[...document.querySelectorAll('#hasil button')].find(x=>/Proses data sisa/.test(x.textContent));b.click()});
+ ok(await pg.evaluate(()=>localStorage.getItem('keu-lewat'))=='1'&&await pg.evaluate(()=>document.querySelector('#ai').open)===true,'tombol sisa membuka bagian AI (Ekspor) dengan instruksi dilewati (data saja)');
+ const P2=await pg.evaluate(()=>PRT.ekspor.map(q=>q.k));
+ ok(P2.every(k=>k!='ins'),'ekspor sisa hanya berisi bagian data');
+ ok(errs.length==0,'tanpa galat JS'+(errs.length?': '+errs[0]:''));
+ await b.close()})();

@@ -72,6 +72,7 @@ const STRICT=()=>{try{return localStorage.getItem('keu-strict')=='1'}catch(e){re
 const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 function setLim(v){lsSet('keu-lim',v);show()}
 function setLewat(on){lsSet('keu-lewat',on?'1':'0');show()}
+function sisaEkspor(){lsSet('keu-lewat','1');show('tukar');setTimeout(()=>{const e=document.querySelector('.bag-ekspor');if(e&&e.scrollIntoView)try{e.scrollIntoView({block:'center'})}catch(x){}},60)}
 function setStrict(on){lsSet('keu-strict',on?'1':'0')}
 let PRT={ekspor:[],log:[]},SALIN={};
 const ctxA=()=>({S:hpHitung(K.jurnal),known:pihakList()});
@@ -85,22 +86,21 @@ const MINI=()=>`Gunakan instruksi, daftar akun, aturan, dan format dari bagian s
 function potongBaris(t,cap){const out=[];let cur='';t.split('\n').forEach(l=>{while(l.length>cap){if(cur){out.push(cur);cur=''}out.push(l.slice(0,cap));l=l.slice(cap)}if(cur&&cur.length+l.length+1>cap){out.push(cur);cur=''}cur+=(cur?'\n':'')+l});if(cur)out.push(cur);return out}
 // p = {sec[],dataHead,lines[]}; L sejajar dengan p.lines. Hasil: [{t,ids,n,lbl,k}]
 function bagi(p,lim,mode,lewat,L){
- const aksi=mode=='log'?'Ikuti LANGKAH pada bagian 1: tanyakan dulu informasi yang kurang, TUNGGU jawaban pengguna, baru buat ulang CSV.':'Ubah baris DATA di bawah menjadi CSV. Balas HANYA blok ```csv (maks 20 baris per blok) untuk catatan di bagian ini saja; pertanyaan taruh sesudahnya di "## PERTANYAAN".';
+ const aksi=mode=='log'?'Ikuti LANGKAH pada bagian 1: tanyakan dulu informasi yang kurang, TUNGGU jawaban pengguna, baru buat ulang CSV.':'Ubah baris DATA di bawah menjadi CSV. Balas HANYA blok ```csv (maks 20 baris per blok) untuk catatan di bagian ini saja. Informasi yang kurang TANYAKAN sendiri di "## PERTANYAAN" sesudah blok csv (aplikasi tidak menanyakan apa pun lebih dulu). Bila bagian ini tidak berakhir dengan penanda [AKHIR BAGIAN ...] atau ada baris DATA terpotong, proses baris yang utuh saja dan tulis "<id_input>: terpotong, kirim ulang" di PERTANYAAN.';
  const rules=lewat?[]:p.sec,dh=p.dataHead,n=L.length;
  const full=[...rules,dh+'\n'+p.lines.join('\n')].join('\n\n')+'\n';
  if(!lim||full.length+(lewat?400:0)<=lim)return[{k:'all',ids:L.map(x=>x.id),n,lbl:lewat?'Data saja (instruksi dilewati)':'Semua sekaligus',t:lewat?`${MINI()}\n${aksi}\n\n${dh}\n${p.lines.join('\n')}\n`:full}];
  const cap=Math.max(1500,lim-700),parts=[],pcs=[];
  rules.forEach(s=>{if(s.length>cap)pcs.push(...potongBaris(s,cap));else pcs.push(s)});
  let cur='';pcs.forEach(pc=>{if(cur&&cur.length+pc.length+2>cap){parts.push({k:'ins',body:cur});cur=''}cur+=(cur?'\n\n':'')+pc});
+ if(cur)parts.push({k:'ins',body:cur});
+ // DATA selalu di bagian tersendiri (tidak dicampur instruksi) supaya satu sesi penuh dipakai untuk mengolah data
  let i=0;
- if(cur){let b=cur+'\n\n'+dh;const ids=[];while(i<p.lines.length&&b.length+p.lines[i].length+1<=cap){b+='\n'+p.lines[i];ids.push(L[i].id);i++}
-  if(i>0)parts.push({k:'mix',body:b,ids,n:i});else parts.push({k:'ins',body:cur})}
  while(i<p.lines.length){let b=dh;const idp=[];while(i<p.lines.length&&(!idp.length||b.length+p.lines[i].length+1<=cap-MINI().length)){b+='\n'+p.lines[i];idp.push(L[i].id);i++}parts.push({k:'data',body:b,ids:idp,n:idp.length})}
- const N=parts.length;
- return parts.map((q,j)=>{const h=`[CATAT OY! — BAGIAN ${j+1}/${N} — `;
-  if(q.k=='ins')return{k:q.k,ids:[],n:0,lbl:'Instruksi',t:`${h}INSTRUKSI]\nClipboard HP terbatas, jadi teks dikirim bertahap. Simpan SEMUA bagian. JANGAN memproses apa pun; balas HANYA: "OK ${j+1}/${N}".\n\n${q.body}\n`};
-  if(q.k=='mix')return{k:q.k,ids:q.ids,n:q.n,lbl:'Instruksi (akhir) + data',t:`${h}INSTRUKSI (akhir) + DATA]\nSetelah bagian instruksi sebelumnya lengkap: ${aksi}\n\n${q.body}\n`};
-  return{k:q.k,ids:q.ids,n:q.n,lbl:'Data',t:`${h}DATA]\n${MINI()}\n${aksi}\n\n${q.body}\n`}})}
+ const N=parts.length,nIns=parts.filter(q=>q.k=='ins').length;
+ return parts.map((q,j)=>{const h=`[CATAT OY! — BAGIAN ${j+1}/${N} — `,akhir=`\n[AKHIR BAGIAN ${j+1}/${N}]\n`;
+  if(q.k=='ins')return{k:q.k,ids:[],n:0,lbl:'Instruksi',t:`${h}INSTRUKSI]\nClipboard HP terbatas, jadi teks dikirim bertahap (${nIns} bagian instruksi, lalu bagian DATA). Simpan SEMUA bagian. JANGAN memproses apa pun. Balas HANYA "OK ${j+1}/${N}" bila teks berakhir dengan penanda [AKHIR BAGIAN ${j+1}/${N}]; bila penanda itu tidak ada (teks terpotong) balas HANYA "TERPOTONG ${j+1}/${N}, kirim ulang bagian ini".\n\n${q.body}\n${akhir}`};
+  return{k:q.k,ids:q.ids,n:q.n,lbl:'Data',t:`${h}DATA]\n${MINI()}\n${aksi}\n\n${q.body}\n${akhir}`}})}
 function uiBagian(mode){const P=PRT[mode];return P.map((q,i)=>{const ok=SALIN[mode+i+':'+q.t.length];
  return `<div class=part><span><b>${P.length>1?'Bagian '+(i+1)+'/'+P.length:'Teks lengkap'}</b> · ${esc(q.lbl)}<br><small>${q.t.length.toLocaleString('id-ID')} karakter${q.n?' · '+q.n+' catatan':''}</small></span><button class="${ok?'':'pri'}" onclick="salinBag('${mode}',${i})">${ok?'✓ Salin lagi':'📋 Salin'}</button>${navigator.share?`<button onclick="bagiBag('${mode}',${i})" aria-label="Bagikan">↗</button>`:''}</div>`}).join('')}
 function rendBag(mode){document.querySelectorAll('.bag-'+mode).forEach(e=>{e.innerHTML=uiBagian(mode)})}
@@ -111,16 +111,13 @@ function tandai(ids){const s=new Set(ids),L=K.inbox.filter(x=>s.has(x.id)&&x.st!
  if(L.some(x=>x.st=='baru'||x.st=='ulang'))snap('Ekspor');const bg='B'+Date.now().toString(36);L.forEach(x=>{x.st='diekspor';x.bg=bg});simpan();hdr()}
 function vEkspor(){const L=K.inbox.filter(x=>x.st!='selesai');
  if(!L.length){PRT.ekspor=[];return `<div class=card><h3>📤 Ekspor</h3><p>Tidak ada catatan yang perlu diekspor.</p><div id=hasilE></div></div>`}
- const lim=LIM(),lw=LEWAT(),c=ctxA(),pm=L.filter(x=>masalah(x,c).length);
+ const lim=LIM(),lw=LEWAT();
  PRT.ekspor=bagi(susunEkspor(L),lim,'ekspor',lw,L);
  const chips=LIMS.map(v=>`<button class="chip${v==lim?' on':''}" onclick="setLim(${v})">${v?v.toLocaleString('id-ID'):'Tanpa batas'}</button>`).join('');
- return `<div class=card><h3>📤 Ekspor</h3><p>${L.length} catatan siap${L.filter(isUl).length?` (${L.filter(isUl).length} <span class=wa>lolos tapi tinjau ulang</span>)`:''}${pm.length?` · <span class=err>${pm.length} perlu dilengkapi</span>`:''}. Salin bagian satu per satu (berurutan), tempel ke chat AI yang sama, lalu salin balasan CSV-nya.</p>
+ return `<div class=card><h3>📤 Ekspor</h3><p>${L.length} catatan siap${L.filter(isUl).length?` (${L.filter(isUl).length} <span class=wa>lolos tapi tinjau ulang</span>)`:''}. Salin bagian satu per satu (berurutan), tempel ke chat AI yang sama, lalu salin balasan CSV-nya. Bila ada informasi yang kurang, AI yang akan menanyakannya.</p>
  <p class=muted>Batas karakter per salinan (kecilkan bila HP memotong teks):</p><div class=chips>${chips}</div>
  <label class=sw style="margin:6px 0"><input type=checkbox ${lw?'checked':''} onchange="setLewat(this.checked)"><i></i><span>Instruksi sudah ada di chat AI ini<br><small>Lewati bagian instruksi, kirim data saja.</small></span></label>
- <div class="bag-ekspor">${uiBagian('ekspor')}</div>${tanyaBox(pm,c)}<div id=hasilE></div></div>`}
-function tanyaBox(pm,c){if(!pm.length)return '';
- return `<div class=warn><b>⚠ Informasi yang kurang (${pm.length})</b>${pm.slice(0,8).map(x=>`<p class=muted><b>${esc(x.id)}</b> ${esc(x.teks)}<br>${masalah(x,c).map(esc).join('<br>')}<br><button class=x onclick="ubahIn('${x.id}')">Lengkapi catatan</button></p>`).join('')}<button onclick="logPra()">📋 Siapkan pertanyaan ini sebagai prompt untuk AI</button><div class="bag-log"></div></div>`}
-function logPra(){const c=ctxA();setLog([],'',K.inbox.filter(x=>x.st!='selesai'&&masalah(x,c).length).map(x=>x.id));bukaLog()}
+ <div class="bag-ekspor">${uiBagian('ekspor')}</div><div id=hasilE></div></div>`}
 /* ---------- LOG + PERTANYAAN ---------- */
 const LGK=KEY+'-log';
 const getLog=()=>{try{return Object.assign({E:[],csv:'',ids:[]},JSON.parse(localStorage.getItem(LGK)||'null'))}catch(e){return{E:[],csv:'',ids:[]}}};
@@ -298,7 +295,10 @@ function impor(raw){const e=ekstrak(raw),sp=splitPro(e.pro),tq=parseTanya(sp.q),
  const csvTolak=[KOLOM.join(','),...bad.flatMap(g=>g.raw),...(commit?[]:okG.flatMap(g=>g.raw))].join('\n');
  setLog(E,csvTolak,ids);PRT.log=[];
  const nb=commit?okG.reduce((s,g)=>s+g.fresh.length,0):0,nRep=commit?okG.filter(g=>g.rep).length:0,nUl=commit?okG.filter(g=>g.ul.length).length:0;
+ const sisaIds=new Set([...bad.map(g=>g.id),...miss.map(x=>x.id),...Object.keys(tq)]);K.inbox.forEach(x=>{if(x.st=='diekspor')sisaIds.add(x.id)});
+ const nSisa=[...sisaIds].filter(i=>inb(i)&&inb(i).st!='selesai').length;
  let h2='<div class=card>'+(commit?`<b class=ok>Berhasil: ${nb} baris jurnal dari ${okG.length} catatan diimpor${nRep?' ('+nRep+' menggantikan baris lama, tanpa duplikat)':''}${dup?', '+dup+' duplikat dilewati':''}${cic.length?', '+cic.length+' cicilan didaftarkan':''}${okG.filter(g=>g.cc).length?', '+okG.filter(g=>g.cc).length+' pembayaran cicilan tercatat':''}.</b>`:`<b class=err>Tidak ada yang diimpor.</b>`);
+ if(nSisa)h2+=`<div class=warn><b>⏳ ${nSisa} catatan belum selesai diolah.</b><p class=muted>Salinan prompt bisa terpotong saat disalin, dan balasan AI bisa tidak lengkap saat ditempel. Lanjutkan sekarang: proses sisa data ini. Instruksi sudah ada di chat AI, jadi cukup salin bagian <b>DATA</b> (matikan opsi "Instruksi sudah ada" bila chat AI baru).</p><button class=pri onclick="sisaEkspor()">📤 Proses data sisa (${nSisa})</button></div>`;
  if(nS)h2+=`<p class=ok>💡 ${nS} saran update dari AI tersimpan di Kelola › Pengaturan.</p>`;
  if(skip.length)h2+=`<p class=muted>${skip.length} catatan sudah masuk sebelumnya: dilewati supaya tidak ada transaksi ganda (${skip.slice(0,4).map(g=>esc(g.id)).join(', ')}${skip.length>4?'…':''}).</p>`;
  if(nUl)h2+=`<p class=wa>🔁 ${nUl} catatan <b>lolos tapi masih perlu ditinjau</b>. Jurnalnya sudah tercatat dan ikut di salinan prompt berikutnya (bagian Ekspor di atas):</p><ul>`+okG.filter(g=>g.ul.length).slice(0,10).map(g=>`<li><b>${esc(g.id)}</b> ${esc((inb(g.id)||{}).teks||'')}<br><small>${g.ul.slice(0,3).map(esc).join(' · ')}</small></li>`).join('')+'</ul><p class=muted>Tidak perlu ditinjau? Ketuk ✓ pada catatannya.</p>';

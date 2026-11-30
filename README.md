@@ -14,6 +14,19 @@ Alur mingguan:
 
 Tab **Atur**: Saldo Awal (sekali per akun), nama Bank (kartu penamaan baru muncul setelah ada akun yang dinamai, lewat tombol Ubah nama akun) 1–5 / E-Wallet 1–3, anggaran, backup. Tombol **Undo** dan **Redo** di header membatalkan/mengulang input terakhir (maks 20).
 
+## Pembaruan (v11)
+- **Laporan tervisualisasi** (`visual.js`): 4 bagian dengan kontrol segmen, bulan tetap di atas saat digulir. *Ringkasan* (ring arus kas, anggaran vs realisasi berwarna, komposisi pengeluaran, grafik tren 6 bulan), *Kategori*, *Keuangan* (Laba Rugi + Neraca dengan batang proporsi), *Jurnal* (dikelompokkan per tanggal). Geser kiri/kanan untuk pindah bagian.
+- **Kategori > Sub kategori > Item**: diagram donat, warna konsisten, persentase, selisih ▲▼ dibanding bulan lalu, jalur kembali (breadcrumb). `drOpen()` dan `#drl` tetap sama.
+- **Navigasi**: posisi gulir tiap tab diingat, ketuk tab aktif = ke atas (di Laporan = kembali ke semua kategori), bar bawah disembunyikan saat keyboard terbuka, fokus keyboard terlihat.
+- **Landscape ponsel**: menu jadi rail di kiri, header ringkas, kartu 2 kolom, area aman notch, dialog bisa digulir. Manifest `orientation: any`.
+- Tes: `lapTab('kategori')` ditambahkan sebelum cek `#drl` di `tests/e2e.js`.
+
+## Pembaruan (v10)
+- **Pertanyaan hanya dari AI**: kotak "Informasi yang kurang" dan penanda "perlu dilengkapi" dihapus dari Ekspor. Catatan yang kurang jelas tetap ikut diekspor dengan petunjuk `BELUM JELAS/KURANG`; AI yang menanyakannya di `## PERTANYAAN` sesudah blok CSV catatan yang sudah bisa diolah. Peringatan "pelunasan melebihi sisa" kini hanya `INFO APLIKASI` (sisa bisa Rp0 karena pinjaman awal belum diimpor); sisa tetap divalidasi saat impor.
+- **Prompt dipecah: instruksi dan data terpisah**: bagian instruksi (sesi 1..n) tidak lagi dicampur data; setelah semua instruksi, tiap bagian berikutnya berisi DATA saja. Tiap bagian diakhiri `[AKHIR BAGIAN n/N]`; bila AI tidak melihat penanda itu (teks terpotong) ia membalas `TERPOTONG n/N` atau menulis `<id>: terpotong, kirim ulang` di PERTANYAAN (aturan 19).
+- **Pengingat sisa data**: setelah Impor, bila masih ada catatan yang belum valid / belum tercakup / belum dibalas AI, muncul banner "N catatan belum selesai diolah" dengan tombol **Proses data sisa** (membuka Ekspor dengan instruksi dilewati, hanya bagian DATA).
+- Tes: `node tests/e2e3.js` (server statis port 8765).
+
 ## Pembaruan (v9)
 - **Saldo awal di awal Catat**: kartu Kas / Bank / E-Wallet muncul paling atas selama saldo awal belum diisi; setelah tersimpan kartu hilang dan Catat kembali seperti semula. Ubah atau tambah lewat Kelola › Pengaturan (daftar "Saldo awal tercatat" + tombol Ubah).
 - **Lolos tapi tinjau ulang**: jurnal tetap masuk, tetapi catatan berstatus `ulang` dan ikut di salinan prompt berikutnya bila: AI menulis `RAGU:` di catatan_lain, kategori 5-900/bertanda "?", sub kategori belum cocok, arah hutang/piutang kurang yakin, atau AI bertanya sambil memberi baris. Juga bisa diminta manual dari Jurnal (✎ › Tinjau ulang dengan AI). Maks 2 putaran; ✓ di Catat = terima apa adanya.

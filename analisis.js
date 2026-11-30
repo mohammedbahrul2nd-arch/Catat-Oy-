@@ -247,9 +247,12 @@ function periksaCatatan(x,ctx){ctx=ctx||{};const t=String(x.teks||''),low=t.toLo
  }
  return{hp,tanya:[...new Set(tanya)],asumsi:[...new Set(asumsi)]}}
 function petunjukCatatan(x,ctx){const p=periksaCatatan(x,ctx),a=p.hp,keluar=[];
- if(a&&a.jenis&&!a.tanya.length){keluar.push('ARAH='+a.label+'; Debit '+(a.debit||'akun penerima')+(a.akunEks||!a.akun?'':' (akun tidak disebut=kas 1-100)')+', Kredit '+a.kredit+'; pihak='+a.pihak+'; jumlah='+a.jumlah)}
+ const pel=p.tanya.filter(q=>/^Pelunasan/.test(q)),lain=p.tanya.filter(q=>!/^Pelunasan/.test(q));
+ // "Pelunasan melebihi sisa" hanya info: sisa di aplikasi bisa Rp0 karena pinjaman awalnya belum diimpor. Validasi sisa dilakukan saat impor.
+ if(a&&a.jenis&&!a.tanya.filter(q=>!/^Pelunasan/.test(q)).length){keluar.push('ARAH='+a.label+'; Debit '+(a.debit||'akun penerima')+(a.akunEks||!a.akun?'':' (akun tidak disebut=kas 1-100)')+', Kredit '+a.kredit+'; pihak='+a.pihak+'; jumlah='+a.jumlah)}
  else if(a&&a.jenis){keluar.push('ARAH MUNGKIN '+a.label+' pihak='+(a.pihak||'?'))}
- if(p.tanya.length)keluar.push('BELUM JELAS/KURANG: '+p.tanya.join(' | '));
+ if(pel.length)keluar.push('INFO APLIKASI: sisa tercatat saat ini belum mencukupi (pinjaman awal mungkin belum diimpor). Tetap proses sesuai catatan; sisa diperiksa saat impor');
+ if(lain.length)keluar.push('BELUM JELAS/KURANG: '+lain.join(' | '));
  return keluar.join('. ')}
 
 /* ---------- pemeriksa silang CSV vs catatan ---------- */

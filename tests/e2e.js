@@ -51,7 +51,7 @@ const ok=(c,m)=>{console.log((c?'  ✔ ':'  ✘ ')+m);if(!c)process.exitCode=1};
  ok(/INFORMASI YANG KURANG/.test(lg)&&/TANYAKAN dulu/.test(lg)&&/ARAH TIDAK COCOK/.test(lg),'log memuat MASALAH + INFORMASI YANG KURANG + perintah tanya dulu ke pengguna');
  ok(/DATA YANG DIPERBAIKI/.test(lg)&&!/Membeli bakso/.test(lg.slice(lg.lastIndexOf('DATA YANG DIPERBAIKI'))||''),'data perbaikan hanya catatan bermasalah');
  // ---- laporan drill-down
- await pg.evaluate(()=>{show('laporan')});
+ await pg.evaluate(()=>{show('laporan');lapTab('kategori')});
  ok(await pg.locator('#drl .dr').count()>=1,'laporan: daftar kategori tampil');
  await pg.evaluate(()=>drOpen('5-100'));ok(/Makan Di Luar/.test(await pg.locator('#drl').innerText()),'ketuk kategori -> sub kategori');
  await pg.evaluate(()=>drOpen('5-100',encodeURIComponent('Makan Di Luar')));ok(/Bakso/.test(await pg.locator('#drl').innerText()),'ketuk sub -> pengeluaran per item');

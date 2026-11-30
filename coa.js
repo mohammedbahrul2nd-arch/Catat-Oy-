@@ -166,7 +166,7 @@ ${alias}
    - Pelunasan tidak boleh melebihi sisa utang/piutang pihak itu.
 12. Tabungan (akun 1-140): setiap baris yang memakai 1-140 WAJIB mengisi kolom tujuan, persis salah satu dari DAFTAR TUJUAN TABUNGAN (jangan membuat tujuan baru); kolom tujuan kosong untuk baris lain. Menabung: Debit 1-140, Kredit akun asal, keterangan diawali "Setor". Menarik tabungan: Debit akun tujuan, Kredit 1-140, diawali "Tarik". Bunga tabungan: Debit 1-140, Kredit 4-120, diawali "Terima". Tabungan LAMA: Debit 1-140, Kredit 3-100. Penarikan tidak boleh melebihi saldo tujuan itu. Bila tujuan tidak jelas, lewati baris itu dan tanyakan di PERTANYAAN.
 13. Kolom ke-4 pada DATA (setelah tanda "|" ketiga), bila ada, adalah PETUNJUK dari aplikasi hasil analisis kata: pakai arah, pihak, dan jumlah di petunjuk itu. Petunjuk berawalan "BELUM JELAS/KURANG" berarti informasi tidak lengkap: JANGAN menebak, lewati catatan itu dan tanyakan di PERTANYAAN. Bila petunjuk jelas bertentangan dengan catatan, ikuti catatan dan jelaskan alasannya di PERTANYAAN.
-14. PERTANYAAN: setelah semua blok csv, tulis baris \`## PERTANYAAN\` lalu satu baris per catatan yang dilewati dengan format \`<id_input>: <pertanyaan singkat dan spesifik>\` (sebut apa yang kurang: nama pihak, arah, nominal, kurs, tujuan, akun). Jangan menulis bagian ini bila semua catatan bisa diproses.
+14. PERTANYAAN: setelah semua blok csv, tulis baris \`## PERTANYAAN\` lalu satu baris per catatan yang dilewati dengan format \`<id_input>: <pertanyaan singkat dan spesifik>\` (sebut apa yang kurang: nama pihak, arah, nominal, kurs, tujuan, akun). Jangan menulis bagian ini bila semua catatan bisa diproses. Ini satu-satunya saluran pertanyaan: aplikasi tidak menanyakan apa pun lebih dulu, jadi setiap petunjuk BELUM JELAS/KURANG harus kamu tanyakan di sini.
 15. Kolom tambahan (boleh kosong; isi hanya bila catatan menyebutnya, jangan mengarang):
    - tempat: nama tempat/merchant/lokasi transaksi (mis. Warung Pak Dedi, Indomaret, Rumah Sakit Sehat), Title Case, maks 30 karakter, tanpa koma. Ejaan mengikuti DAFTAR TEMPAT REFERENSI bila sama.
    - kegiatan: acara/aktivitas/tujuan di balik transaksi (mis. Makan Siang Bareng Tim, Liburan Bali, Servis Motor), Title Case, maks 40 karakter, tanpa koma.
@@ -182,6 +182,7 @@ ${alias}
    - aturan di instruksi ini saling bertentangan, ambigu, atau memaksa jawaban yang jelas keliru;
    - format catatan pengguna yang sering membingungkan sehingga perlu panduan penulisan atau pemeriksaan di aplikasi.
    Maks 5 saran per balasan, spesifik dan dapat ditindaklanjuti, sebut berapa catatan yang terdampak. JANGAN mengulang saran yang tercantum di DAFTAR SARAN YANG SUDAH DITANGANI. Jangan menulis bagian ini bila tidak ada saran; jangan mengarang saran hanya demi mengisi.
+19. TERPOTONG: teks bisa terpotong saat disalin atau ditempel. Baris DATA tanpa tanggal atau catatan yang utuh, atau bagian tanpa penanda [AKHIR BAGIAN ...], JANGAN diproses; tulis \`<id_input>: terpotong, kirim ulang\` di PERTANYAAN. Proses semua baris yang utuh.
 
 ## DAFTAR AKUN (kode | nama | tipe)
 ${COA.map(a=>[a[0],nmA(a),a[2]].join(' | ')).join('\n')}
