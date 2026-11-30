@@ -242,10 +242,8 @@ function contohDummy(){const m=hariIni().slice(0,7);
  lines.forEach(([tg,tx])=>K.inbox.push({id:buatId(tg),tgl:tg,teks:tx,st:'baru'}));
  if(!K.tabungan['Dana Darurat'])K.tabungan['Dana Darurat']={target:10000000,tenggat:''};if(!K.tabungan['Liburan'])K.tabungan['Liburan']={target:5000000,tenggat:''};
  simpan();show('tukar');toast(lines.length+' catatan contoh + saldo awal ✓')}
-function vDummy(){if(!DUM)return '';
- return `<div class="card dum"><h3>🧪 Data Dummy</h3><p class=muted>Mode dummy aktif: data di sini terpisah dari data asli. Input massal (satu catatan per baris, tanggal|catatan):</p><pre class=prev>${BULK_FMT}\n${hariIni().slice(0,7)}-03|Membeli bakso seharga Rp12.000, dibayar dengan QRIS dari bank 1.\n${hariIni().slice(0,7)}-05|Menerima gaji Rp8.000.000, masuk ke bank 1.</pre>
- <label class=bl>Jumlah catatan<input id=dn type=number value=30></label><label class=bl>Periode<input id=db type=month value="${hariIni().slice(0,7)}"></label>
- <button onclick="salinDummy()">📤 Ekspor dummy: salin prompt pembuat data</button>
- <button class=pri onclick="tempelDummy()">📥 Impor dummy: tempel & masukkan sekaligus</button>
- <textarea id=dtx rows=5 placeholder="Atau tempel di sini (${BULK_FMT})" onpaste="setTimeout(()=>impDummy(this.value),80)"></textarea><button onclick="impDummy($('#dtx').value)">Impor data dummy</button>
- <button onclick="contohDummy()">⚡ Isi contoh otomatis (${CONTOH.length} catatan + saldo awal)</button><div id=hasilD></div></div>`}
+function vDummy(){if(!DUM)return '';const m=hariIni().slice(0,7);
+ return `<details class="ai dum" id=dummy open><summary>🧪 Alat data dummy <span class="pill s-ulang">uji coba</span></summary><p class=muted style="margin:0 0 12px">Mode dummy aktif: data di sini terpisah dari data asli.</p>
+ <div class=dsec><h4>1 · Buat data lewat AI</h4><div class=fgrid><label>Jumlah catatan<input id=dn type=number inputmode=numeric value=30></label><label>Periode<input id=db type=month value="${m}"></label></div><button class=wide onclick="salinDummy()">📋 Salin prompt pembuat data</button></div>
+ <div class=dsec><h4>2 · Masukkan data</h4><textarea id=dtx rows=4 placeholder="Tempel di sini (${BULK_FMT})" onpaste="setTimeout(()=>impDummy(this.value),80)"></textarea><div class=btns2><button class=pri onclick="tempelDummy()">📥 Tempel dari clipboard</button><button onclick="impDummy($('#dtx').value)">Impor teks di atas</button></div><details class=fmt><summary>Lihat format</summary><pre class=prev>${BULK_FMT}\n${m}-03|Membeli bakso seharga Rp12.000, dibayar dengan QRIS dari bank 1.\n${m}-05|Menerima gaji Rp8.000.000, masuk ke bank 1.</pre></details></div>
+ <div class=dsec><h4>Atau isi cepat</h4><button class=wide onclick="contohDummy()">⚡ Isi contoh otomatis <small>(${CONTOH.length} catatan + saldo awal)</small></button></div><div id=hasilD></div></details>`}

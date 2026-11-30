@@ -14,6 +14,11 @@ Alur mingguan:
 
 Tab **Atur**: Saldo Awal (sekali per akun), nama Bank (kartu penamaan baru muncul setelah ada akun yang dinamai, lewat tombol Ubah nama akun) 1–5 / E-Wallet 1–3, anggaran, backup. Tombol **Undo** dan **Redo** di header membatalkan/mengulang input terakhir (maks 20).
 
+## Pembaruan (v12)
+- **Catat**: daftar catatan dan banner cicilan di tab Catat diganti ringkasan satu baris ("N catatan belum diolah"); ketuk untuk membuka Proses dengan AI. Cicilan jatuh tempo tetap terlihat di Kelola.
+- **Ekspor**: pilihan "Batas karakter per salinan" dihapus (batas tetap 8.000 karakter; pemecahan bagian tetap otomatis).
+- **Data dummy**: kini panel terpisah bergaris putus-putus di bawah Proses dengan AI, dengan langkah 1 Buat data, 2 Masukkan data, dan Isi cepat.
+
 ## Pembaruan (v11)
 - **Laporan tervisualisasi** (`visual.js`): 4 bagian dengan kontrol segmen, bulan tetap di atas saat digulir. *Ringkasan* (ring arus kas, anggaran vs realisasi berwarna, komposisi pengeluaran, grafik tren 6 bulan), *Kategori*, *Keuangan* (Laba Rugi + Neraca dengan batang proporsi), *Jurnal* (dikelompokkan per tanggal). Geser kiri/kanan untuk pindah bagian.
 - **Kategori > Sub kategori > Item**: diagram donat, warna konsisten, persentase, selisih ▲▼ dibanding bulan lalu, jalur kembali (breadcrumb). `drOpen()` dan `#drl` tetap sama.

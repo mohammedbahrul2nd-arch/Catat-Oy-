@@ -40,16 +40,12 @@ function show(t){tab=t||tab;
 /* ---------- CATAT ---------- */
 const isUl=x=>!!(x&&x.ulang&&x.ulang.r&&x.ulang.r.length);
 function vCatat(){const v0=isi;isi='';const n=K.inbox.filter(x=>x.st!='selesai').length,nu=K.inbox.filter(isUl).length,c=ctxA();
- const l=[...K.inbox].reverse().slice(0,60).map(x=>{const op=x.st!='selesai',pc=op?periksaCatatan(x,c):null,a=pc&&pc.hp,q=op?masalah(x,c):[],ul=isUl(x);
-  const chip=a&&a.jenis?`<br><small class=hpc>🤝 ${esc(labelHP[a.jenis].split(' (')[0])}${a.pihak?' · '+esc(a.pihak):''}${a.jumlah?' · '+rp(a.jumlah):''}</small>`:'';
-  const wr=q.length?`<br><small class=err>⚠ ${esc(q[0])}${q.length>1?' (+'+(q.length-1)+')':''}</small>`:'';
-  const ulc=ul?`<br><small class=wa>🔁 Sudah tercatat, ikut salinan prompt berikutnya: ${esc(x.ulang.r[0])}${x.ulang.r.length>1?' (+'+(x.ulang.r.length-1)+')':''}</small>`:'';
-  return `<li><span>${esc(x.teks)}<br><small>${x.tgl} · ${x.id}</small>${chip}${wr}${ulc}</span><small class="s-${x.st} pill">${ul&&x.st!='diekspor'?'tinjau ulang':x.st}</small>${op?`<button class="x" aria-label="Ubah" onclick="ubahIn('${x.id}')">✎</button>${ul?`<button class="x" aria-label="Terima apa adanya" title="Cukup, terima apa adanya" onclick="terimaUl('${x.id}')">✓</button>`:`<button class="x" aria-label="Hapus" onclick="hapusIn('${x.id}')">✕</button>`}`:''}</li>`}).join('');
  return `${vSaldoAwal()}<div class=card><h3>✏️ Catat transaksi</h3>
  <textarea id=teks rows=2 placeholder="Tulis bebas, mis. Membeli bakso Rp12.000 pakai QRIS / meminjam 30k dari Budi / Budi meminjam 30k cash" onkeydown="if(event.key=='Enter'&&!event.shiftKey){event.preventDefault();tambah()}">${esc(v0)}</textarea>
  <div class=row><input type=date id=tgl value="${hariIni()}"><button class=pri onclick="tambah()">Simpan</button></div></div>
- ${vAI(n)}${notifCic()}<div class=sect><h3>Catatan</h3><span class="pill ${n?'s-baru':'s-selesai'}">${n} belum diproses${nu?' · '+nu+' tinjau ulang':''}</span></div><ul class=list>${l||'<li class=empty><div class=big>📝</div>Belum ada catatan.<br>Tulis transaksi pertama Anda di atas.</li>'}</ul>`;}
-function vAI(n){return `<details class=ai id=ai ${n?'open':''}><summary>🔄 Proses dengan AI ${n?`<span class="pill s-baru">${n} menunggu</span>`:''}</summary><div class=steps><div><i>1</i>Salin prompt ke AI</div><div><i>2</i>Tempel balasannya</div></div>${vEkspor()}${vImpor()}${vDummy()}</details>`}
+ ${statCatat(n,nu)}${vAI(n)}${vDummy()}`;}
+function statCatat(n,nu){return n?`<button class=tile onclick="show('tukar')"><span class=ti>📝</span><span class=tx><b>${n} catatan belum diolah</b><small>${nu?nu+' perlu tinjau ulang · ':''}Ketuk untuk proses dengan AI</small></span><span class=ch>›</span></button>`:`<div class=tile><span class=ti>✅</span><span class=tx><b>Semua catatan sudah diolah</b><small>Tidak ada yang menunggu</small></span></div>`}
+function vAI(n){return `<details class=ai id=ai ${n?'open':''}><summary>🔄 Proses dengan AI ${n?`<span class="pill s-baru">${n} menunggu</span>`:''}</summary><div class=steps><div><i>1</i>Salin prompt ke AI</div><div><i>2</i>Tempel balasannya</div></div>${vEkspor()}${vImpor()}</details>`}
 function ubahIn(id){const x=K.inbox.find(y=>y.id==id);if(!x)return;
  modal(`<h3>Ubah catatan</h3><small>${esc(x.id)} · ${x.tgl}</small>${(x.tanya||[]).length?`<p class=err>Pertanyaan AI: ${esc(x.tanya.join(' / '))}</p>`:''}<textarea id=ubt rows=3 oninput="simUbah('${id}')">${esc(x.teks)}</textarea><div id=simp>${panelSim(x.teks,x,{balik:`balikIn('${id}')`})}</div><div class=mr><button onclick="tutup()">Batal</button><button class=pri onclick="simpanUbah('${id}')">Simpan</button></div>`)}
 function simUbah(id){const x=K.inbox.find(y=>y.id==id),e=$('#simp');if(x&&e)e.innerHTML=panelSim($('#ubt').value,x,{balik:`balikIn('${id}')`})}
@@ -65,12 +61,10 @@ function terimaUl(id){const x=K.inbox.find(y=>y.id==id);if(!x)return;snap('Terim
 function hapusIn(id){ask('Hapus catatan ini?',()=>{snap('Hapus catatan');K.inbox=K.inbox.filter(x=>x.id!=id);simpan();show();toast('Catatan dihapus')},0,'Hapus')}
 
 /* ---------- EKSPOR (dipecah per ukuran clipboard) ---------- */
-const LIMS=[3000,5000,8000,12000,20000,0];
-const LIM=()=>{try{const v=localStorage.getItem('keu-lim');return v===null?8000:+v}catch(e){return 8000}};
+const LIM=()=>8000;
 const LEWAT=()=>{try{return localStorage.getItem('keu-lewat')=='1'}catch(e){return false}};
 const STRICT=()=>{try{return localStorage.getItem('keu-strict')=='1'}catch(e){return false}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-function setLim(v){lsSet('keu-lim',v);show()}
 function setLewat(on){lsSet('keu-lewat',on?'1':'0');show()}
 function sisaEkspor(){lsSet('keu-lewat','1');show('tukar');setTimeout(()=>{const e=document.querySelector('.bag-ekspor');if(e&&e.scrollIntoView)try{e.scrollIntoView({block:'center'})}catch(x){}},60)}
 function setStrict(on){lsSet('keu-strict',on?'1':'0')}
@@ -113,9 +107,7 @@ function vEkspor(){const L=K.inbox.filter(x=>x.st!='selesai');
  if(!L.length){PRT.ekspor=[];return `<div class=card><h3>📤 Ekspor</h3><p>Tidak ada catatan yang perlu diekspor.</p><div id=hasilE></div></div>`}
  const lim=LIM(),lw=LEWAT();
  PRT.ekspor=bagi(susunEkspor(L),lim,'ekspor',lw,L);
- const chips=LIMS.map(v=>`<button class="chip${v==lim?' on':''}" onclick="setLim(${v})">${v?v.toLocaleString('id-ID'):'Tanpa batas'}</button>`).join('');
  return `<div class=card><h3>📤 Ekspor</h3><p>${L.length} catatan siap${L.filter(isUl).length?` (${L.filter(isUl).length} <span class=wa>lolos tapi tinjau ulang</span>)`:''}. Salin bagian satu per satu (berurutan), tempel ke chat AI yang sama, lalu salin balasan CSV-nya. Bila ada informasi yang kurang, AI yang akan menanyakannya.</p>
- <p class=muted>Batas karakter per salinan (kecilkan bila HP memotong teks):</p><div class=chips>${chips}</div>
  <label class=sw style="margin:6px 0"><input type=checkbox ${lw?'checked':''} onchange="setLewat(this.checked)"><i></i><span>Instruksi sudah ada di chat AI ini<br><small>Lewati bagian instruksi, kirim data saja.</small></span></label>
  <div class="bag-ekspor">${uiBagian('ekspor')}</div><div id=hasilE></div></div>`}
 /* ---------- LOG + PERTANYAAN ---------- */
