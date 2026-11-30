@@ -19,6 +19,7 @@ Tab **Atur**: Saldo Awal (sekali per akun), nama Bank (kartu penamaan baru muncu
 - **Kategori > Sub kategori > Item**: diagram donat, warna konsisten, persentase, selisih ▲▼ dibanding bulan lalu, jalur kembali (breadcrumb). `drOpen()` dan `#drl` tetap sama.
 - **Navigasi**: posisi gulir tiap tab diingat, ketuk tab aktif = ke atas (di Laporan = kembali ke semua kategori), bar bawah disembunyikan saat keyboard terbuka, fokus keyboard terlihat.
 - **Landscape ponsel**: menu jadi rail di kiri, header ringkas, kartu 2 kolom, area aman notch, dialog bisa digulir. Manifest `orientation: any`.
+- **Kelola › Aplikasi**: tombol *Perbarui aplikasi* (cek versi `sw.js` di web, hapus cache + service worker lalu muat ulang; data tetap aman) dan *Pasang ke ponsel* (prompt instal Chrome/Edge, petunjuk untuk iOS). Service worker kini selalu memvalidasi ulang ke server (`cache:no-cache`). Naikkan `V` di `sw.js` setiap rilis.
 - Tes: `lapTab('kategori')` ditambahkan sebelum cek `#drl` di `tests/e2e.js`.
 
 ## Pembaruan (v10)

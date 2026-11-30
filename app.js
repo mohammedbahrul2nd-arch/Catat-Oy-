@@ -391,5 +391,5 @@ function modeDummy(on){ask(on?'Aktifkan mode DUMMY?\nAplikasi akan memakai data 
 
 if(DUM){document.body&&document.body.classList.add('dummy');const b=$('#badge');if(b)b.textContent='DUMMY'}
 show();
-if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();

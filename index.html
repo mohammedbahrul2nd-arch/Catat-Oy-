@@ -209,7 +209,7 @@ function vKelola(){
   T('tabungan','🎯','Tabungan',`Total terkumpul ${rp(tt)}`)+
   `<div class=sec>Data & alat</div>`+
   T('subkat','🏷️','Sub Kategori','Kata kunci pengelompokan pengeluaran')+
-  T('atur','⚙️','Pengaturan','Saldo awal, saran update, anggaran, nama akun, backup, mode dummy',(K.saran&&K.saran.length)?`<span class="pill s-ulang">${K.saran.length} saran</span>`:'');
+  T('atur','⚙️','Pengaturan','Saldo awal, saran update, anggaran, nama akun, backup, mode dummy',(K.saran&&K.saran.length)?`<span class="pill s-ulang">${K.saran.length} saran</span>`:'')+(window.appTiles?appTiles():'');
 }
 
 let prev=null,navI=0;const SC={};

@@ -121,4 +121,28 @@ document.addEventListener('touchstart',e=>{tg=e.target;const t=e.touches[0];tx=t
 document.addEventListener('touchend',e=>{if(typeof tab==='undefined'||tab!='laporan'||!tg||tg.closest('.scroll,input,textarea,select,.seg,.mb'))return;
  const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;if(Math.abs(dx)<80||Math.abs(dy)>Math.abs(dx)*.5)return;
  const i=SEG.findIndex(s=>s[0]==LT),n=SEG[i+(dx<0?1:-1)];if(n)lapTab(n[0])},{passive:true});
+
+/* ---------- Pembaruan & pasang aplikasi ---------- */
+let dip=null,updAda=false;
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();dip=e;if(tab=='kelola')show()});
+addEventListener('appinstalled',()=>{dip=null;toast('Aplikasi terpasang ✓');if(tab=='kelola')show()});
+const swV=t=>(String(t).match(/V\s*=\s*'([^']+)'/)||[])[1]||'';
+async function lokalV(){try{return((await caches.keys())[0])||''}catch(e){return ''}}
+async function remoteV(){try{const r=await fetch('sw.js?cek='+Date.now(),{cache:'no-store'});return r.ok?swV(await r.text()):''}catch(e){return ''}}
+window.appInfo=async()=>{const l=await lokalV(),r=await remoteV();updAda=!!(l&&r&&l!=r);return{l,r}};
+window.muatBaru=async()=>{toast('Memperbarui…');try{if('serviceWorker'in navigator){const rg=await navigator.serviceWorker.getRegistrations();await Promise.all(rg.map(x=>x.unregister()))}if(window.caches){const k=await caches.keys();await Promise.all(k.map(x=>caches.delete(x)))}}catch(e){}
+ location.replace(location.pathname+'?u='+Date.now()+location.hash)};
+window.cekUpdate=async()=>{toast('Memeriksa pembaruan…');const{l,r}=await appInfo();
+ if(!r){ask('Tidak bisa memeriksa versi terbaru (offline atau file lokal). Muat ulang paksa untuk mengambil file terbaru? Data Anda tetap aman.',muatBaru,0,'Muat ulang');return}
+ if(l&&l!=r)ask('Versi baru tersedia ('+r+'). Perbarui sekarang? Data Anda tetap aman.',muatBaru,0,'Perbarui');
+ else ask('Aplikasi sudah versi terbaru'+(r?' ('+r+')':'')+'. Kalau tampilan di web masih lama, muat ulang paksa sekarang?',muatBaru,0,'Muat ulang paksa')};
+window.pasangApp=()=>{
+ if(standalone())return info('Aplikasi sudah terpasang dan sedang dibuka sebagai aplikasi.');
+ if(dip){const p=dip;dip=null;p.prompt();p.userChoice.finally(()=>{if(tab=='kelola')show()});return}
+ const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+ info(ios?'Di iPhone/iPad: buka lewat Safari, ketuk tombol Bagikan (kotak dengan panah ke atas), lalu pilih "Tambah ke Layar Utama".':'Buka menu browser (⋮ atau ⋯), lalu pilih "Instal aplikasi" atau "Tambahkan ke layar utama". Jika menunya tidak ada, buka lewat Chrome/Edge dengan alamat https.')};
+window.appTiles=()=>{const T=(fn,ic,j,sub,pill)=>`<button class=tile onclick="${fn}"><span class=ti>${ic}</span><span class=tx><b>${j}</b><small>${sub}</small></span>${pill||''}<span class=ch>›</span></button>`;
+ return `<div class=sec>Aplikasi</div>`+T('cekUpdate()','⬆️','Perbarui aplikasi',updAda?'Versi baru tersedia, ketuk untuk memperbarui':'Periksa dan muat versi terbaru dari web',updAda?'<span class="pill s-baru">baru</span>':'')+T('pasangApp()','📲','Pasang ke ponsel',standalone()?'Sudah terpasang':(dip?'Tambahkan ke layar utama':'Cara menambahkan ke layar utama'),standalone()?'<span class="pill s-selesai">terpasang</span>':'')};
+setTimeout(()=>appInfo().then(()=>{if(updAda){toast('Pembaruan tersedia: buka Kelola › Perbarui aplikasi');if(tab=='kelola')show()}}),2500);
 })();
