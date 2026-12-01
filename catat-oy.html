@@ -386,7 +386,7 @@ f. Utang/piutang LAMA (sudah ada sebelum aplikasi): utang = D 3-100, K 2-110; pi
 g. Akun tidak disebut = 1-100. Arah, pihak, atau nominal tidak pasti: JANGAN menebak, tulis di PERTANYAAN.
 
 15. CICILAN (beli dengan cicilan/angsuran, cicilan berjalan, bayar cicilan)
-a. BUKA cicilan baru: satu baris D 1-200 (atau akun Beban bila bukan barang tahan lama), K 2-120, jumlah = harga/pokok. HANYA baris ini yang mengisi cicilan_tenor (bulan), cicilan_per_bulan (rupiah), cicilan_jatuh_tempo (YYYY-MM-DD, tagihan pertama; tahun terdekat ke depan dari tanggal catatan) dan cicilan_akun_bayar (kode akun Aset pembayar).
+a. BUKA cicilan baru: satu baris D 1-200 (atau akun Beban bila bukan barang tahan lama), K 2-120, jumlah = harga/pokok. HANYA baris ini yang mengisi cicilan_tenor (bulan), cicilan_per_bulan (rupiah), cicilan_jatuh_tempo (YYYY-MM-DD, tagihan pertama; tahun terdekat ke depan dari tanggal catatan) dan cicilan_akun_bayar (kode akun pembayar: Aset kas/bank/e-wallet, atau 2-100 bila dibayar kartu kredit).
 b. Cicilan yang SUDAH berjalan: D 3-100, K 2-120, jumlah = sisa pokok, tenor = sisa bulan, jatuh tempo = tagihan berikutnya.
 c. Dengan DP / uang muka: baris 1 = DP (D 1-200, K akun bayar); baris 2 = sisa pokok (D 1-200, K 2-120) dengan kolom cicilan. Total dua baris = harga.
 d. BAYAR cicilan: hanya bila catatan berbunyi "Membayar cicilan <nama> ke-N (kode T-...) sebesar Rp...": satu baris D 2-120, K akun bayar, jumlah = pokok (bila dirinci pokok + bunga, pakai pokoknya), keterangan "Bayar Cicilan <nama ringkas>", SEMUA kolom cicilan KOSONG, kode tidak masuk keterangan. Bila ada bunga: baris kedua (id sama) D 5-195, K akun bayar, item Bunga Cicilan. Jangan membuat baris pembukaan baru untuk catatan pembayaran.
@@ -467,6 +467,48 @@ function dataSusun(b,o){o=o||{};const hint=o.hint||{},n=b.length;
 /* kompatibel: dipakai prompt perbaikan (log) dan tes */
 function promptSusun(b,o){const d=dataSusun(b,o);return{sec:instruksiSec(o),dataHead:d.dataHead,lines:d.lines,aksi:d.intro}}
 function buatPrompt(b,o){return promptInstruksi(o)+'\n'+dataSusun(b,o).teks}
+
+</script><script>
+// Audit data (v16, Fase 0). Fungsi murni: auditData(K, AK) -> daftar temuan. Dipakai di aplikasi (Kelola > Periksa data) dan tests/audit.js.
+// Temuan: {jenis, berat:'kritis'|'peringatan', pesan, ids:[id_input], idx:[indeks jurnal]}
+function auditData(K,AK){
+ const T=[],J=K.jurnal||[],IB=K.inbox||[];
+ const add=(jenis,berat,pesan,ids,idx)=>T.push({jenis,berat,pesan,ids:ids||[],idx:idx||[]});
+ const sistem=id=>/^(SA|CIC)-/.test(String(id));
+ // 1. keutuhan baris + neraca seimbang
+ let D=0,Kr=0;
+ J.forEach((j,i)=>{const jm=+j.jumlah;
+  if(!AK[j.akun_debit]||!AK[j.akun_kredit])add('akun_tak_dikenal','kritis','Akun tidak dikenal: '+j.akun_debit+' / '+j.akun_kredit,[j.id_input],[i]);
+  else if(j.akun_debit===j.akun_kredit)add('debit_sama_kredit','kritis','Debit dan kredit akun sama ('+j.akun_debit+')',[j.id_input],[i]);
+  if(!(jm>0)||!isFinite(jm))add('jumlah_tak_valid','kritis','Jumlah tidak positif: '+j.jumlah,[j.id_input],[i]);
+  else{D+=jm;Kr+=jm}});
+ if(D!==Kr)add('tak_seimbang','kritis','Total debit '+D+' ≠ total kredit '+Kr);
+ // 2. inbox selesai <-> jurnal
+ const adaJ=new Set(J.map(j=>j.id_input)),adaI=new Set(IB.map(x=>x.id));
+ IB.filter(x=>x.st==='selesai'&&!adaJ.has(x.id)).forEach(x=>add('inbox_tanpa_jurnal','kritis','Catatan berstatus selesai tapi tidak punya jurnal: '+x.id,[x.id]));
+ [...adaJ].filter(id=>!sistem(id)&&!adaI.has(id)).forEach(id=>add('jurnal_tanpa_inbox','peringatan','Jurnal tanpa catatan asal: '+id,[id]));
+ // 3. saldo Aset negatif per hari (akhir hari); 1-140 dihitung per tujuan di cek 6
+ const A={},urut=J.map((j,i)=>[j,i]).sort((a,b)=>String(a[0].tanggal).localeCompare(String(b[0].tanggal))||a[1]-b[1]),lapor={};
+ for(let n=0;n<urut.length;n++){const [j,i]=urut[n];
+  [[j.akun_debit,1],[j.akun_kredit,-1]].forEach(([a,s])=>{if(AK[a]&&AK[a][2]==='Aset'&&a!=='1-140')A[a]=(A[a]||0)+s*(+j.jumlah||0)});
+  const akhirHari=!urut[n+1]||urut[n+1][0].tanggal!==j.tanggal;
+  if(akhirHari)Object.keys(A).forEach(a=>{if(A[a]<0&&!lapor[a]){lapor[a]=1;add('saldo_negatif','kritis','Saldo '+a+' negatif ('+A[a]+') pada '+j.tanggal+' (saldo awal kurang / belum diisi)',[],[i]);lapor[a]={tgl:j.tanggal,min:A[a]}}else if(A[a]<0&&lapor[a]&&lapor[a].min!==undefined&&A[a]<lapor[a].min){lapor[a].min=A[a]}})}
+ T.filter(t=>t.jenis==='saldo_negatif').forEach(t=>{const a=(t.pesan.match(/Saldo (\d-\d{3})/)||[])[1];if(a&&lapor[a]&&lapor[a].min!==undefined)t.saranSaldoAwal=-lapor[a].min});
+ // 4. cicilan.paid = jumlah jurnal pembayaran berkode
+ (K.cicilan||[]).forEach(c=>{const b=c.bayarIds||[],n=b.filter(id=>J.some(j=>j.id_input===id&&j.akun_debit==='2-120')).length;
+  if((c.paid||0)!==n)add('cicilan_paid_selisih','kritis','Cicilan "'+c.nama+'": paid='+(c.paid||0)+' tetapi jurnal pembayaran berkode='+n,[c.id])});
+ // 5. duplikat: id_input + isi sama = kritis; isi sama tapi catatan beda di hari sama = mungkin ganda
+ const k1={},k2={};
+ J.forEach((j,i)=>{if(sistem(j.id_input))return;
+  const isi=[j.tanggal,j.keterangan,j.akun_debit,j.akun_kredit,j.jumlah,j.pihak||'',j.tujuan||''].join('|');
+  const a=j.id_input+'#'+isi;if(k1[a]!==undefined)add('baris_duplikat','kritis','Baris ganda pada catatan '+j.id_input+': '+j.keterangan,[j.id_input],[i]);else k1[a]=i;
+  if(k2[isi]!==undefined&&J[k2[isi]].id_input!==j.id_input&&!(K.sahGanda||{})[isi])add('mungkin_ganda','peringatan','Dua catatan identik pada '+j.tanggal+': '+j.keterangan,[j.id_input,J[k2[isi]].id_input],[i]);else if(k2[isi]===undefined)k2[isi]=i});
+ // 6. saldo tabungan negatif per tujuan
+ const S={};J.forEach((j,i)=>{const t=j.tujuan||'(tanpa tujuan)';if(j.akun_debit==='1-140')S[t]=(S[t]||0)+(+j.jumlah||0);if(j.akun_kredit==='1-140'){S[t]=(S[t]||0)-(+j.jumlah||0);if(S[t]<0)add('tabungan_negatif','kritis','Saldo tabungan "'+t+'" negatif ('+S[t]+') pada '+j.tanggal,[j.id_input],[i])}});
+ return T;
+}
+function auditRingkas(T){const m={};T.forEach(t=>{m[t.jenis]=(m[t.jenis]||0)+1});return m}
+if(typeof module!=='undefined')module.exports={auditData,auditRingkas};
 
 </script><script>
 /* ANALISIS CATATAN (tanpa API, murni aturan kata).
@@ -1204,7 +1246,10 @@ function vDummy(){if(!DUM)return '';const m=hariIni().slice(0,7);
  return `<details class="ai dum" id=dummy open><summary>🧪 Alat data dummy <span class="pill s-ulang">uji coba</span></summary><p class=muted style="margin:0 0 12px">Mode dummy aktif: data di sini terpisah dari data asli.</p>
  <div class=dsec><h4>1 · Buat data lewat AI</h4><div class=fgrid><label>Jumlah catatan<input id=dn type=number inputmode=numeric value=30></label><label>Periode<input id=db type=month value="${m}"></label></div><button class=wide onclick="salinDummy()">📋 Salin prompt pembuat data</button></div>
  <div class=dsec><h4>2 · Masukkan data</h4><textarea id=dtx rows=4 placeholder="Tempel di sini (${BULK_FMT})" onpaste="setTimeout(()=>impDummy(this.value),80)"></textarea><div class=btns2><button class=pri onclick="tempelDummy()">📥 Tempel dari clipboard</button><button onclick="impDummy($('#dtx').value)">Impor teks di atas</button></div><details class=fmt><summary>Lihat format</summary><pre class=prev>${BULK_FMT}\n${m}-03|Membeli bakso seharga Rp12.000, dibayar dengan QRIS dari bank 1.\n${m}-05|Menerima gaji Rp8.000.000, masuk ke bank 1.</pre></details></div>
- <div class=dsec><h4>Atau isi cepat</h4><button class=wide onclick="contohDummy()">⚡ Isi contoh otomatis <small>(${CONTOH.length} catatan + saldo awal)</small></button></div><div id=hasilD></div></details>`}
+ <div class=dsec><h4>Atau isi cepat</h4><button class=wide onclick="contohDummy()">⚡ Isi contoh otomatis <small>(${CONTOH.length} catatan + saldo awal)</small></button></div><div class=dsec><h4>3 · Hapus / reset</h4><div class=btns2><button class=red onclick="hapusDummy()">🗑️ Hapus data dummy</button><button onclick="resetDummy()">♻️ Reset ke contoh</button></div><small class=muted>Hanya data dummy; data asli tidak tersentuh. Bisa dibatalkan lewat Undo.</small></div><div id=hasilD></div></details>`}
+function kosongDummy(){if(!DUM)return false;Object.keys(K).forEach(k=>delete K[k]);Object.assign(K,BASE());return true}
+function hapusDummy(){if(!DUM)return;ask('Hapus SEMUA data dummy?\nData asli tidak tersentuh. Bisa dibatalkan lewat Undo.',()=>{snap('Hapus data dummy');kosongDummy();simpan();show('tukar');toast('Data dummy dihapus')},0,'Hapus')}
+function resetDummy(){if(!DUM)return;ask('Reset data dummy ke contoh awal?\nData dummy sekarang diganti catatan contoh + saldo awal. Data asli tidak tersentuh.',()=>{snap('Reset data dummy');kosongDummy();contohDummy()},0,'Reset')}
 
 </script><script>
 const $=s=>document.querySelector(s);
@@ -1252,8 +1297,14 @@ function vCatat(){const v0=isi;isi='';const n=K.inbox.filter(x=>x.st!='selesai')
  return `${vSaldoAwal()}<div class=card><h3>✏️ Catat transaksi</h3>
  <textarea id=teks rows=2 placeholder="Tulis bebas, mis. Membeli bakso Rp12.000 pakai QRIS / meminjam 30k dari Budi / Budi meminjam 30k cash" onkeydown="if(event.key=='Enter'&&!event.shiftKey){event.preventDefault();tambah()}">${esc(v0)}</textarea>
  <div class=row><input type=date id=tgl value="${hariIni()}"><button class=pri onclick="tambah()">Simpan</button></div>${vSering()}</div>
- ${vPengingat()}${statCatat(n,nu)}${vAI(n)}${vDummy()}`;}
-function statCatat(n,nu){return n?`<button class=tile onclick="show('tukar')"><span class=ti>📝</span><span class=tx><b>${n} catatan belum diolah</b><small>${nu?nu+' perlu tinjau ulang · ':''}Ketuk untuk proses dengan AI</small></span><span class=ch>›</span></button>`:`<div class=tile><span class=ti>✅</span><span class=tx><b>Semua catatan sudah diolah</b><small>Tidak ada yang menunggu</small></span></div>`}
+ ${vPengingat()}${vSaldoNeg()}${statCatat(n,nu)}${vAI(n)}${vDummy()}`;}
+function cicCocok(nt,rows,plan){const tk=String(nt.teks||'').toLowerCase(),stop=/^(cicilan|beli|bayar|catat|lama|membayar|membeli)$/,jml=rows.filter(r=>['2-120','5-195'].includes(r.akun_debit)).reduce((a,r)=>a+(+r.jumlah||0),0);
+ const aktif=K.cicilan.filter(x=>x.paid+(plan.get(x)||0)<x.tenor),kata=x=>String(x.nama).toLowerCase().split(/\s+/).filter(w=>w.length>3&&!stop.test(w));
+ let c=aktif.filter(x=>kata(x).some(w=>tk.includes(w)));if(c.length>1)c=c.filter(x=>+x.cicil==jml);return c.length==1?c[0]:null}
+/* peringatan saldo akun kas/bank/e-wallet negatif: biasanya saldo awal belum diisi */
+function saldoNeg(){const B={};K.jurnal.forEach(j=>{[[j.akun_debit,1],[j.akun_kredit,-1]].forEach(([a,sg])=>{if(/^1-1[0-2]\d$/.test(a)&&a!='1-130')B[a]=(B[a]||0)+sg*j.jumlah})});return Object.entries(B).filter(([a,v])=>v<0)}
+function vSaldoNeg(){const L=saldoNeg();return L.length?`<div class=card><p class=err>⚠ Saldo negatif: ${L.map(([a,v])=>esc(nm(a))+' '+rp(v)).join(', ')}. Biasanya saldo awal belum diisi atau ada transaksi yang belum tercatat. Isi lewat Kelola › Atur › Saldo Awal.</p></div>`:''}
+function statCatat(n,nu){const nk=K.inbox.filter(x=>x.st=='diekspor').length;return n?`<button class=tile onclick="show('tukar')"><span class=ti>📝</span><span class=tx><b>${n} catatan belum diolah</b><small>${nk?nk+' menunggu balasan AI · ':''}${nu?nu+' perlu tinjau ulang · ':''}Ketuk untuk proses dengan AI</small></span><span class=ch>›</span></button>`:`<div class=tile><span class=ti>✅</span><span class=tx><b>Semua catatan sudah diolah</b><small>Tidak ada yang menunggu</small></span></div>`}
 function vAI(n){return `<details class=ai id=ai ${n?'open':''}><summary>🔄 Proses dengan AI ${n?`<span class="pill s-baru">${n} menunggu</span>`:''}</summary><div class=steps><div><i>1</i>Salin prompt ke AI</div><div><i>2</i>Tempel balasannya</div></div>${vEkspor()}${vImpor()}</details>`}
 function ubahIn(id){const x=K.inbox.find(y=>y.id==id);if(!x)return;
  modal(`<h3>Ubah catatan</h3><small>${esc(x.id)} · ${x.tgl}</small>${(x.tanya||[]).length?`<p class=err>Pertanyaan AI: ${esc(x.tanya.join(' / '))}</p>`:''}<textarea id=ubt rows=3 oninput="simUbah('${id}')">${esc(x.teks)}</textarea><div id=simp>${panelSim(x.teks,x,{balik:`balikIn('${id}')`})}</div><div class=mr><button onclick="tutup()">Batal</button><button class=pri onclick="simpanUbah('${id}')">Simpan</button></div>`)}
@@ -1429,7 +1480,7 @@ function validBaris(o,nk,n){const E=[],d=o.akun_debit,k=o.akun_kredit,ket=o.kete
    if(!(pb>0))E.push(n+'cicilan_per_bulan harus > 0');
    else if(tn*pb<jml)E.push(n+'cicilan_per_bulan x tenor lebih kecil dari jumlah pokok');
    if(!tglOK(cf[2]))E.push(n+'cicilan_jatuh_tempo harus YYYY-MM-DD valid');
-   if(!AK[cf[3]]||AK[cf[3]][2]!='Aset'||cf[3]=='1-130'||cf[3]=='1-200'||cf[3]=='1-140')E.push(n+'cicilan_akun_bayar harus akun Aset kas/bank/e-wallet: '+cf[3]);}}
+   if(cf[3]!='2-100'&&(!AK[cf[3]]||AK[cf[3]][2]!='Aset'||cf[3]=='1-130'||cf[3]=='1-200'||cf[3]=='1-140'))E.push(n+'cicilan_akun_bayar harus akun Aset kas/bank/e-wallet atau 2-100 (kartu kredit): '+cf[3]);}}
  else o.mata_uang='IDR';
  if(nk>=16){const hpA=[d,k].some(x=>x=='2-110'||x=='1-130');
   if(hpA){if(!o.pihak||o.pihak.length>20||!itemOK(o.pihak))E.push(n+'pihak wajib diisi (Title Case, maks 20 karakter, tanpa koma) untuk baris hutang/piutang: "'+o.pihak+'"')}
@@ -1470,8 +1521,9 @@ function impor(raw){const e=ekstrak(raw),sp=splitPro(e.pro),tq=parseTanya(sp.q),
   hpCek(nt,g.rows.map(o=>Object.assign({},o)),c).forEach(m=>g.err.push(m.replace(/^[^:]*: /,'')));
   const cu=cekUmum(nt,g.rows);cu.E.forEach(m=>g.err.push(m));g.u2=cu.U;cekSebagian(nt,g.rows).forEach(m=>g.err.push(m.replace(/^[^:]*: /,'')));
   g.t=g.rows.map(o=>terapSub(lokalFix(tipe(o),nt)));
-  if(g.t.some(r=>r.akun_debit=='2-120'&&!r.cicilan_tenor)){const m=(nt.teks||'').match(/\(kode (T-\d{6}-\d{3})\)/),cc=m&&K.cicilan.find(x=>x.id==m[1]);
-   if(!cc)g.err.push('pembayaran cicilan butuh "(kode T-...)" di catatan; buat lewat tombol Bayar di tab Cicilan');
+  if(g.t.some(r=>r.akun_debit=='2-120'&&!r.cicilan_tenor)){const m=(nt.teks||'').match(/\(kode (T-\d{6}-\d{3})\)/);let cc=m&&K.cicilan.find(x=>x.id==m[1]);
+   if(!cc&&!m)cc=cicCocok(nt,g.t,plan);   // tanpa kode: cocokkan nama + nominal cicilan bila hanya satu kandidat
+   if(!cc)g.err.push('pembayaran cicilan butuh "(kode T-...)" di catatan (atau nama cicilan + nominal yang cocok tepat satu cicilan); buat lewat tombol Bayar di tab Cicilan');
    else if(cc.paid+(plan.get(cc)||0)>=cc.tenor)g.err.push('cicilan '+cc.nama+' sudah lunas / melebihi tenor');else g.cc=cc}
   const base=g.rep?cur.filter(j=>j.id_input!=g.id):cur,adaG=g.rep?new Set(base.map(keyOf)):ada;   // tinjau ulang: baris lama diganti, bukan ditambah
   const lk=new Set(),fresh=[];g.t.forEach(r=>{const k=keyOf(r);if(adaG.has(k)||lk.has(k)){dup++;return}lk.add(k);fresh.push(r)});g.fresh=fresh;
@@ -1524,7 +1576,7 @@ function alasanUlang(nt,rows,tq,rep,c,u2){const R=[],n=rep?(((nt.ulang||{}).n)||
  rr.forEach(r=>{const m=String(r.catatan_lain||'').match(/^\s*RAGU\s*:?\s*(.*)$/i);if(m)R.push('AI ragu: '+(m[1]||'perlu ditinjau').slice(0,100))});
  if(rr.some(r=>r.akun_debit=='5-900'||/\?\s*$/.test(r.keterangan)))R.push('Kategori belum pasti (Beban Lain-lain)');
  const nos=[...new Set(rr.filter(r=>AK[r.akun_debit]&&AK[r.akun_debit][2]=='Beban'&&!r.subkategori&&r.akun_debit!='5-900').map(r=>r.item))];
- if(nos.length)R.push('Sub kategori belum cocok: '+nos.slice(0,3).join(', '));
+ /* sub kategori yang belum cocok diklasifikasi lokal (Kelola > Sub Kategori); AI tidak bisa memperbaikinya, jadi tidak memicu tinjau ulang */
  try{const a=analisisHP(nt.teks,{jenis:nt.jenis,known:c&&c.known,S:c&&c.S});if(a&&a.jenis&&a.yakin!='tinggi')R.push('Arah utang/piutang kurang yakin')}catch(e){}
  if(tq&&tq.length)R.push('AI bertanya: '+tq[0].slice(0,100));
  (u2||[]).forEach(m=>R.push(m.slice(0,140)));
@@ -1558,7 +1610,7 @@ function vAtur(){const done=c=>K.jurnal.some(x=>x.id_input.startsWith('SA-'+c+'-
   if(nb){const t=c<'1-12'?'Bank':'E-Wallet';if(shown[t])return '';shown[t]=1;return `<option value="${c}">${t} (beri nama)</option>`}
   return `<option value="${c}">${c} ${esc(nm(c))}</option>`}).join('');
  return `${atSaran()}<div class=card><h3>Saldo Awal</h3><p class=muted>Tambah saldo awal untuk akun lain di sini; tiap akun hanya bisa diisi sekali (ubah nilainya lewat daftar di bawahnya atau batalkan lewat Undo). Hutang, piutang, cicilan, dan tabungan yang sudah berjalan dicatat lewat tab Catat.</p><select id=sa onchange="cekSA()">${op}</select><input id=sn maxlength=20 placeholder="Nama bank / e-wallet" style="display:none"><input id=sj type=number inputmode=numeric placeholder="Saldo (Rp)"><input id=st type=date value="${hariIni()}"><button class=pri onclick="saldoAwal()">Simpan saldo awal</button></div>
- ${atSaldoList()}${atNama()}${atBudget()}<div class=card><h3>⚙️ Setelan</h3><label class=sw><input type=checkbox ${DUM?'checked':''} onchange="modeDummy(this.checked)"><i></i><span>Mode data dummy (uji coba)<br><small>${DUM?'AKTIF: data terpisah dari data asli.':'Mati: memakai data asli.'} Alat dummy muncul di tab Ekspor/Impor.</small></span></label></div><div class=card><h3>Data</h3><button onclick="backup()">⬇️ Backup JSON</button> <button onclick="expCSV()">⬇️ Jurnal CSV</button><br><label>Restore backup <input type=file accept=.json onchange="restore(this)"></label><br><button class=red onclick="reset()">Hapus semua data</button>
+ ${atSaldoList()}${atNama()}${atBudget()}<div class=card><h3>⚙️ Setelan</h3><label class=sw><input type=checkbox ${DUM?'checked':''} onchange="modeDummy(this.checked)"><i></i><span>Mode data dummy (uji coba)<br><small>${DUM?'AKTIF: data terpisah dari data asli.':'Mati: memakai data asli.'} Alat dummy muncul di tab Ekspor/Impor.</small></span></label></div><div class=card><h3>Data</h3><button onclick="backup()">⬇️ Backup JSON</button> <button onclick="expCSV()">⬇️ Jurnal CSV</button> <button onclick="periksaData()">🩺 Periksa data</button><br><label>Restore backup <input type=file accept=.json onchange="restore(this)"></label><br><button class=red onclick="reset()">Hapus semua data</button>
  <p class=muted>Data hanya tersimpan di perangkat ini. Backup rutin!</p></div>`;}
 function atSaldoList(){const L=K.jurnal.map((j,i)=>[j,i]).filter(([j])=>String(j.id_input).startsWith('SA-'));if(!L.length)return '';
  return `<div class=card><h3>Saldo awal tercatat</h3><p class=muted>Ketuk Ubah untuk mengganti tanggal atau jumlah.</p>${L.map(([j,i])=>`<div class=gh style="align-items:center;margin:6px 0"><span>${esc(j.keterangan.replace('Saldo Awal ',''))}<br><small>${j.tanggal}</small></span><span>${rp(j.jumlah)} <button class=x onclick="ubahSA(${i})">✎ Ubah</button></span></div>`).join('')}</div>`}
@@ -1603,6 +1655,10 @@ if(DUM){document.body&&document.body.classList.add('dummy');const b=$('#badge');
 show();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+
+function periksaData(){const T=auditData(K,AK);if(!T.length)return info('Periksa data: tidak ada temuan. Debit = kredit, jurnal dan catatan cocok, tidak ada saldo negatif.');
+ const R=auditRingkas(T),krit=T.filter(t=>t.berat=='kritis').length;
+ modal(`<h3>Periksa data</h3><p class=${krit?'err':'muted'}>${T.length} temuan (${krit} kritis)</p><p>${Object.entries(R).map(([k,v])=>esc(k)+': '+v).join('<br>')}</p><div style="max-height:40vh;overflow:auto">${T.slice(0,50).map(t=>`<p class=muted>${t.berat=='kritis'?'🔴':'🟡'} ${esc(t.pesan)}${t.saranSaldoAwal?' · saran saldo awal '+rp(t.saranSaldoAwal):''}</p>`).join('')}</div><div class=mr><button class=pri onclick="tutup()">OK</button></div>`)}
 
 </script><script>
 /* Catat Oy! v11 — Laporan & pelaporan Kategori/Sub kategori yang tervisualisasi.

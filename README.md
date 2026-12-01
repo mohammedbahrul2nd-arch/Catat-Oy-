@@ -14,6 +14,20 @@ Alur mingguan:
 
 Tab **Atur**: Saldo Awal (sekali per akun), nama Bank (kartu penamaan baru muncul setelah ada akun yang dinamai, lewat tombol Ubah nama akun) 1–5 / E-Wallet 1–3, anggaran, backup. Tombol **Undo** dan **Redo** di header membatalkan/mengulang input terakhir (maks 20).
 
+## Pembaruan (v16) — sedang berjalan
+- **Fase 0 selesai**: `audit.js` (fungsi murni `auditData`) + `tests/audit.js` (15 cek) + tombol **🩺 Periksa data** di Kelola › Data. Memeriksa: akun tak dikenal, debit=kredit, jumlah tak valid, total seimbang, inbox selesai tanpa jurnal, jurnal tanpa inbox, saldo Aset negatif per hari (+ saran saldo awal), `cicilan.paid` vs jurnal berkode, baris ganda, kemungkinan ganda (dua catatan identik sehari; `K.sahGanda` menyimpan jawaban "memang dua"), saldo tabungan negatif per tujuan.
+- **Mode dummy**: panel dummy punya bagian 3 · **Hapus / reset**: 🗑️ Hapus data dummy (kosongkan) dan ♻️ Reset ke contoh (kosongkan lalu isi contoh + saldo awal). Hanya aktif di mode dummy, bisa di-Undo, data asli tidak tersentuh. Tes: `node tests/e2e-dummy.js`.
+- `sw.js` → `keu-v16`. Fase 1–9 belum dikerjakan.
+- Keputusan: backup uji `backup-keuangan-2026-12-01-diperbaiki.json` tidak ada di unggahan, jadi audit atas data nyata belum dijalankan.
+
+## Pembaruan (v15)
+- **Cicilan dibayar kartu kredit**: `cicilan_akun_bayar` boleh `2-100` (validasi + aturan 15 di prompt).
+- **Pembayaran cicilan tanpa kode**: bila catatan tak memuat `(kode T-...)`, aplikasi mencocokkan nama cicilan + total pokok+bunga; dipakai hanya jika tepat satu cicilan cocok, selain itu tetap ditolak (`cicCocok` di `app.js`).
+- **Peringatan saldo negatif** (kartu merah di Catat) untuk Kas/Bank/E-Wallet, tanda saldo awal belum diisi.
+- **Tinjau ulang**: "Sub kategori belum cocok" tidak lagi memicu tinjau ulang (diklasifikasi lokal), memutus putaran tinjau tanpa akhir.
+- Catat menampilkan "N menunggu balasan AI" untuk catatan berstatus `diekspor`.
+- Belum dikerjakan: akun kas valas, utang per pinjaman + offset, deteksi duplikat cicilan identik.
+
 ## Pembaruan (v14)
 - **Prompt kembali ke satu alur, dua tombol salin** (kartu Ekspor): **Salin instruksi** (peran, format CSV 22 kolom, 19 aturan, daftar akun, daftar rujukan, contoh; tanpa data catatan; kirim sekali di awal chat AI) dan **Salin catatan keuangan** (kalimat pengantar yang merujuk instruksi di chat yang sama + `# DATA` + baris `id|tanggal|catatan|petunjuk` + `# AKHIR DATA`). Hanya tombol kedua yang menandai catatan `diekspor`. Tiap tombol menampilkan jumlah karakter dan status ✓ Tersalin; bila clipboard gagal, teks ditampilkan lewat `manual()`.
 - **Alur berlapis v13 dihapus**: Tahap 1/Tahap 2, kartu `#tahap2`, status `khusus`, field `kh`/`tahap`, `## KHUSUS`, `parseKhusus`/`terapKhusus`/`khBanner`, `modulDari`/`daftar1`/`daftar2`, pemecahan bagian prompt, dan opsi "Instruksi sudah ada". Status catatan: baru → diekspor → selesai/ulang.
