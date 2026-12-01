@@ -189,7 +189,7 @@ body.kb nav,body.kb #fab{display:none}
 @media (orientation:landscape) and (max-height:540px) and (min-width:900px){main{padding-left:calc(96px + env(safe-area-inset-left));margin-left:0}}
 </style></head>
 <body><header><h1><svg class=logo viewBox="0 0 512 512" width="32" height="32" role="img" aria-label="Logo Catat Oy!"><rect width="512" height="512" rx="112" fill="#fff"/><g transform="translate(-14 0)" fill="none" stroke-linecap="round"><path d="M340.3 185.3A110 110 0 1 0 340.3 326.7" stroke="#0f766e" stroke-width="54"/><path d="M412 178V286" stroke="#f59e0b" stroke-width="48"/><circle cx="412" cy="350" r="27" fill="#f59e0b" stroke="none"/></g></svg> Catat Oy! <span id=badge></span></h1><div id=ub><button id=sync class=ic onclick="show('tukar')" title="Sinkron dengan AI (ekspor / impor)" aria-label="Sinkron dengan AI">🔄<b id=sb hidden></b></button><button id=undo class=ic onclick="undo()" disabled title="Undo" aria-label="Undo">↩</button><button id=redo class=ic onclick="redo()" disabled title="Redo" aria-label="Redo">↪</button></div></header><main id="v"></main><nav id="nav" aria-label="Menu utama"></nav><button id=fab hidden aria-label="Catat transaksi baru" title="Catat transaksi baru" onclick="fabCatat()">+</button><div id=modal hidden></div><div id=toast></div>
-<script src="coa.js"></script><script src="analisis.js"></script><script src="fitur.js"></script><script src="app.js"></script><script src="visual.js"></script>
+<script src="coa.js"></script><script src="analisis.js"></script><script src="fitur.js"></script><script src="app.js"></script><script src="visual.js"></script><script src="insight.js"></script>
 <script>
 /* ===== Navigasi baru (menimpa show() & hdr() dari app.js, logika bisnis tidak berubah) ===== */
 (function(){
@@ -202,7 +202,7 @@ const NAV=[['catat','Catat',S('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 
  ['jurnal','Jurnal',S('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>')],
  ['kelola','Kelola',S('<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>')]];
 const pend=()=>K.inbox.filter(x=>x.st!='selesai').length;
-const due=()=>{const lim=new Date(Date.now()+7*864e5).toLocaleDateString('sv-SE');return K.cicilan.filter(c=>c.paid<c.tenor&&addM(c.mulai,c.paid)<=lim).length};
+const due=()=>jatuhTempoList().length;
 window.fabCatat=()=>{show('catat');setTimeout(()=>{const e=$('#teks');if(e)e.focus()},60)};
 
 function vKelola(){
@@ -210,8 +210,8 @@ function vKelola(){
  const tt=Object.values(tbHitung(K.jurnal)).reduce((a,b)=>a+b,0),ca=K.cicilan.filter(c=>c.paid<c.tenor).length,d=due(),n=pend();
  const T=(k,ic,j,sub,pill)=>`<button class=tile onclick="show('${k}')"><span class=ti>${ic}</span><span class=tx><b>${j}</b><small>${sub}</small></span>${pill||''}<span class=ch>›</span></button>`;
  return `<div class=sec style="margin-top:2px">Kewajiban & rencana</div>`+
-  T('hutang','🤝','Hutang & Piutang',`Utang ${rp(tu)} · Piutang ${rp(tp)}`)+
-  T('cicilan','💳','Cicilan',ca?`${ca} cicilan aktif`:'Belum ada cicilan',d?`<span class="pill s-baru">${d} jatuh tempo</span>`:'')+
+  T('hutang','🤝','Hutang & Piutang',`Utang ${rp(tu)} · Piutang ${rp(tp)}`,(n=>n?`<span class="pill s-baru">${n} jatuh tempo</span>`:'')(jatuhTempoList().filter(x=>x.k!='cicilan').length))+
+  T('cicilan','💳','Cicilan',ca?`${ca} cicilan aktif`:'Belum ada cicilan',jatuhTempoList().filter(x=>x.k=='cicilan').length?`<span class="pill s-baru">${jatuhTempoList().filter(x=>x.k=='cicilan').length} jatuh tempo</span>`:'')+
   T('tabungan','🎯','Tabungan',`Total terkumpul ${rp(tt)}`)+
   `<div class=sec>Data & alat</div>`+
   T('subkat','🏷️','Sub Kategori','Kata kunci pengelompokan pengeluaran')+

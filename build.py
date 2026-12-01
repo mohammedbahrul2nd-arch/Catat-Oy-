@@ -2,7 +2,7 @@ import re,base64,urllib.parse,sys,os
 d=os.path.dirname(os.path.abspath(__file__))
 r=lambda f:open(os.path.join(d,f),encoding='utf8').read()
 h=r('index.html')
-for f in ['coa.js','analisis.js','fitur.js','app.js','visual.js']:
+for f in ['coa.js','analisis.js','fitur.js','app.js','visual.js','insight.js']:
     js=r(f).replace('</script>','<\\/script>')
     h=h.replace(f'<script src="{f}"></script>','<script>\n'+js+'\n</script>')
 svg=r('icon.svg')

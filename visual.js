@@ -65,7 +65,7 @@ window.drillCard=function(){
 
 /* ---------- Laporan ---------- */
 let LT='ringkas';
-const SEG=[['ringkas','Ringkasan'],['kategori','Kategori'],['keuangan','Keuangan'],['jurnal','Jurnal']];
+const SEG=[['ringkas','Ringkasan'],['insight','Insight'],['kategori','Kategori'],['keuangan','Keuangan'],['jurnal','Jurnal']];
 window.lapTab=t=>{LT=t;show('laporan');try{scrollTo({top:0,behavior:'instant'})}catch(e){}};
 const fr=(c,n,v,p)=>`<div class=fr><i class=dot style="background:${c}"></i><span class=dn>${esc(n)}</span><b>${rp(v)}</b>${p==null?'':`<span class=rb><i style="width:${Math.max(0,Math.min(100,p))}%;background:${c}"></i></span>`}</div>`;
 const gClass=p=>p>100?'er':p>=80?'wa':'ok';
@@ -111,7 +111,7 @@ window.vLaporan=function(){
  const pen=grp(P,'Pendapatan'),beb=grp(P,'Beban'),A=grp(S,'Aset'),L=grp(S,'Liabilitas'),E=grp(S,'Ekuitas');
  const lr=tot(pen)-tot(beb),ta=tot(A),tl=tot(L),jr=K.jurnal.filter(j=>j.tanggal.startsWith(bulan)).sort((a,b)=>a.tanggal<b.tanggal?-1:1);
  if(!SEG.some(s=>s[0]==LT))LT='ringkas';
- const body=LT=='ringkas'?tabRingkas(P,beb,pen):LT=='kategori'?`<div class=lgrid1>${drillCard()}</div>`:LT=='keuangan'?tabKeuangan(P,S,pen,beb,A,L,E):tabJurnal(jr);
+ const body=LT=='ringkas'?tabRingkas(P,beb,pen):LT=='insight'?window.tabInsight():LT=='kategori'?`<div class=lgrid1>${drillCard()}</div>`:LT=='keuangan'?tabKeuangan(P,S,pen,beb,A,L,E):tabJurnal(jr);
  const hero=`<div class=hero><small>Laba (Rugi) Bersih · ${lblP(bulan)}</small><b class=big>${rp(lr)}</b><div class=stats><div><small>Pendapatan</small><b>${rp(tot(pen))}</b></div><div><small>Beban</small><b>${rp(tot(beb))}</b></div><div><small>Kekayaan</small><b>${rp(ta-tl)}</b></div></div></div>`;
  return `<div class=lapbar><div class=mnav><button onclick="gantiBulan(-1)" aria-label="Bulan sebelumnya">‹</button><input type=month value="${bulan}" aria-label="Pilih bulan" onchange="bulan=this.value||bulan;show()"><button onclick="gantiBulan(1)" aria-label="Bulan berikutnya">›</button>${bulan!=bln0()?`<button class="now" onclick="bulan=bln0();show()">Bulan ini</button>`:''}</div><div class=seg role=tablist aria-label="Bagian laporan">${SEG.map(([k,l])=>`<button role=tab aria-selected="${k==LT}" class="${k==LT?'on':''}" onclick="lapTab('${k}')">${l}${k=='jurnal'&&jr.length?`<em>${jr.length}</em>`:''}</button>`).join('')}</div></div>${LT=='ringkas'?hero:''}${body}`};
 

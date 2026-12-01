@@ -114,140 +114,162 @@ function pilihSub(a,item,ket){const ti=_norm(item),tk=_norm(ket),u=(_K().sub&&_K
   const inI=ti.includes(k),inK=tk.includes(k);if(!inI&&!inK)continue;
   const v=k.length+(u[s]?1000:0)+(inI?50:0);if(v>sc){sc=v;best=s}}
  return best}
-const KOLOM=['id_input','tanggal','keterangan','akun_debit','akun_kredit','jumlah','subkategori','item','mata_uang','jumlah_asing','kurs','cicilan_tenor','cicilan_per_bulan','cicilan_jatuh_tempo','cicilan_akun_bayar','pihak','tujuan','tempat','kegiatan','catatan_lain'];
+const KOLOM=['id_input','tanggal','keterangan','akun_debit','akun_kredit','jumlah','subkategori','item','mata_uang','jumlah_asing','kurs','cicilan_tenor','cicilan_per_bulan','cicilan_jatuh_tempo','cicilan_akun_bayar','pihak','tujuan','tempat','kegiatan','catatan_lain','merek','jatuh_tempo'];
+const KOLOM_LAMA=[20,17,16,15,6];   // panjang CSV versi lama yang tetap terbaca
 const itemOK=s=>!!s&&s.length<=30&&!/[,|"]/.test(s)&&s.split(' ').every(w=>/^[A-Z0-9]/.test(w));
 
-// Prompt dipecah jadi: bagian instruksi (sec[]), judul data, dan baris data (lines[]) supaya bisa dipotong per ukuran clipboard.
-function promptSusun(b,ref,nama,refItem,refPihak,refTujuan,hint,refTempat,refSaran){
-nama=nama||{};hint=hint||{};
-const nmA=a=>nama[a[0]]?`${a[1]} (${nama[a[0]]})`:a[1];
-const alias=SLOT.map(c=>{const a=COA.find(x=>x[0]==c);return `- ${a[1]}${nama[c]?' = '+nama[c]:''} -> ${c}`}).join('\n');
-const subL=Object.keys(SUB).map(k=>k+': '+Object.keys(subEfektif(k)).join(' / ')).join('\n');
-const aturan=`# INSTRUKSI (patuhi persis, jangan berimprovisasi)
-Kamu adalah akuntan pencatat jurnal keuangan pribadi (double-entry, basis kas). Ubah setiap baris di bagian DATA menjadi baris jurnal.
+/* ---------- Kamus merek / tempat (dikenali APLIKASI; mengisi kolom merek/tempat bila AI mengosongkannya) ----------
+   [kata kunci, tampilan, jenis]  jenis: m = merek/produk, t = tempat/merchant. Kata terpanjang yang cocok menang. */
+const BRAND=[
+['indomie','Indomie','m'],['mie sedaap','Mie Sedaap','m'],['aqua','Aqua','m'],['le minerale','Le Minerale','m'],['teh botol','Teh Botol Sosro','m'],['sosro','Teh Botol Sosro','m'],['ultra milk','Ultra Milk','m'],['indomilk','Indomilk','m'],
+['kopi kenangan','Kopi Kenangan','t'],['starbucks','Starbucks','t'],['janji jiwa','Janji Jiwa','t'],['kfc','KFC','t'],['mcdonald','McDonalds','t'],['mcd','McDonalds','t'],['burger king','Burger King','t'],['pizza hut','Pizza Hut','t'],['hokben','HokBen','t'],['yoshinoya','Yoshinoya','t'],
+['indomaret','Indomaret','t'],['alfamart','Alfamart','t'],['alfamidi','Alfamidi','t'],['superindo','Superindo','t'],['hypermart','Hypermart','t'],['giant','Giant','t'],['transmart','Transmart','t'],['lotte mart','Lotte Mart','t'],['ranch market','Ranch Market','t'],
+['shopee','Shopee','t'],['tokopedia','Tokopedia','t'],['lazada','Lazada','t'],['blibli','Blibli','t'],['bukalapak','Bukalapak','t'],['tiktok shop','TikTok Shop','t'],['ikea','IKEA','t'],['ace hardware','Ace Hardware','t'],['informa','Informa','t'],['gramedia','Gramedia','t'],['uniqlo','Uniqlo','t'],['miniso','Miniso','t'],
+['guardian','Guardian','t'],['watsons','Watsons','t'],['kimia farma','Kimia Farma','t'],['century','Century','t'],['k24','K24','t'],['pertamina','Pertamina','t'],['shell','Shell','t'],['bp akr','BP-AKR','t'],
+['pertamax turbo','Pertamax Turbo','m'],['pertamax','Pertamax','m'],['pertalite','Pertalite','m'],['dexlite','Dexlite','m'],['biosolar','Biosolar','m'],
+['gojek','Gojek','t'],['gofood','GoFood','t'],['gocar','GoCar','t'],['goride','GoRide','t'],['grabfood','GrabFood','t'],['grabcar','GrabCar','t'],['grabbike','GrabBike','t'],['grab','Grab','t'],['maxim','Maxim','t'],['indrive','inDrive','t'],['shopeefood','ShopeeFood','t'],
+['netflix','Netflix','m'],['spotify','Spotify','m'],['youtube premium','YouTube Premium','m'],['disney','Disney+','m'],['vidio','Vidio','m'],['canva','Canva','m'],['chatgpt','ChatGPT','m'],['icloud','iCloud','m'],['google one','Google One','m'],
+['indihome','IndiHome','m'],['biznet','Biznet','m'],['telkomsel','Telkomsel','m'],['indosat','Indosat','m'],['smartfren','Smartfren','m'],['pln','PLN','t'],['pdam','PDAM','t'],['bpjs','BPJS','t'],
+['iphone','iPhone','m'],['samsung','Samsung','m'],['xiaomi','Xiaomi','m'],['oppo','OPPO','m'],['vivo','vivo','m'],['realme','realme','m'],['macbook','MacBook','m'],['asus','ASUS','m'],['lenovo','Lenovo','m'],['logitech','Logitech','m'],
+['nike','Nike','m'],['adidas','Adidas','m'],['converse','Converse','m'],['honda','Honda','m'],['yamaha','Yamaha','m'],['toyota','Toyota','m'],
+['wardah','Wardah','m'],['somethinc','Somethinc','m'],['skintific','Skintific','m'],['dettol','Dettol','m'],['lifebuoy','Lifebuoy','m'],['rinso','Rinso','m'],['molto','Molto','m'],['sunlight','Sunlight','m'],['paracetamol','Paracetamol','m'],['panadol','Panadol','m'],['bodrex','Bodrex','m'],['promag','Promag','m']];
+function cariBrand(teks){const t=_norm(teks),r={m:'',t:''};let bm=0,bt=0;
+ for(const [k,d,j] of BRAND){const kk=_norm(k);if(!t.includes(kk))continue;const L=kk.length;if(j=='m'&&L>bm){bm=L;r.m=d}else if(j=='t'&&L>bt){bt=L;r.t=d}}
+ return r}
 
-## FORMAT OUTPUT
-- Keluarkan blok kode \`\`\`csv tanpa teks lain sebelum/sesudahnya. Bila DATA lebih dari 20 baris, pecah menjadi beberapa blok \`\`\`csv (maks 20 baris per blok, setiap blok diawali header yang sama) supaya mudah disalin per blok.
-- Header persis: ${KOLOM.join(',')}
-- Tiap baris tepat ${KOLOM.length} kolom, dipisah koma. Kolom yang tidak berlaku DIKOSONGKAN (bukan 0, bukan "-"). Teks yang mengandung koma dibungkus tanda kutip ganda.
-- Hanya bila ada yang perlu ditanyakan, tulis SETELAH semua blok csv bagian \`## PERTANYAAN\` (lihat aturan 14), lalu bila perlu bagian \`## SARAN UPDATE\` (aturan 18). Tidak ada teks lain.
+/* ---------- Tebakan kategori Beban dari kata kunci (dipakai validasi & perbaikan lokal) ----------
+   Mengembalikan {kw, akun:[...]} untuk kata kunci terpanjang (>=4 huruf) yang cocok; null bila tidak ada. */
+function tebakBeban(teks){const t=_norm(teks);let best=0,kw='',ak=[];
+ Object.keys(SUB).forEach(a=>{if(a=='5-900'||a=='5-190'||a=='5-195'||a=='5-198')return;
+  Object.entries(subEfektif(a)).forEach(([s,kws])=>kws.forEach(k0=>{const k=_norm(k0);if(k.trim().length<4||!t.includes(k))return;const L=k.trim().length;
+   if(L>best){best=L;kw=k.trim();ak=[a]}else if(L==best&&!ak.includes(a))ak.push(a)}))});
+ return best?{kw,akun:ak}:null}
 
-## ATURAN
-1. Setiap baris DATA menghasilkan >=1 baris jurnal. Salin id_input dan tanggal PERSIS dari DATA. Bila satu catatan perlu dipecah (mis. biaya admin), pakai beberapa baris dengan id_input yang sama. Satu baris = satu debit + satu kredit.
-2. akun_debit dan akun_kredit HANYA berisi KODE dari DAFTAR AKUN. Dilarang membuat akun baru. Bila kategori tidak jelas pakai 5-900 dan akhiri keterangan dengan " ?".
-3. jumlah: bilangan bulat rupiah tanpa titik/koma/simbol (12rb / 12k = 12000; 1,5jt = 1500000).
-4. keterangan: Bahasa Indonesia, Title Case, maks 40 karakter, tanpa koma. Awali dengan salah satu kata kerja baku: Beli, Bayar, Terima, Transfer, Tarik, Setor, Pinjam, Pinjamkan, Kembalikan, Biaya. "Transfer", "Tarik", "Setor" HANYA untuk pindah dana antar akun Aset milik sendiri. Nama barang/merchant konsisten; bila sama dengan DAFTAR KETERANGAN REFERENSI, tulis persis sama.
-5. Pola jurnal:
-   - Pengeluaran: Debit akun Beban, Kredit akun pembayaran.
-   - Pendapatan: Debit akun penerima (kas/bank/e-wallet), Kredit akun Pendapatan.
-   - Belanja kartu kredit/paylater: Debit Beban, Kredit 2-100. Bayar tagihan kartu/paylater: Debit 2-100, Kredit akun pembayaran.
-   - Pinjam uang masuk: Debit akun penerima, Kredit 2-110. Bayar pinjaman: Debit 2-110, Kredit akun pembayaran.
-   - Meminjamkan uang: Debit 1-130, Kredit akun pembayaran. Dikembalikan: Debit akun penerima, Kredit 1-130.
-   - Barang tahan lama (HP, laptop, motor, perabot) harga >= 2000000: Debit 1-200, bukan Beban.
-6. Pemindahan saldo antar akun Aset (kas ke bank, bank ke e-wallet, tarik tunai, top up): Debit akun TUJUAN, Kredit akun ASAL; asal tidak boleh sama dengan tujuan; keduanya akun Aset. Biaya admin dipisah ke baris lain (id_input sama): Debit 5-190, Kredit akun yang dipotong.
-7. Mata uang asing (USD, SGD, dll.): jumlah = round(jumlah_asing x kurs) rupiah bulat. Isi mata_uang (kode 3 huruf), jumlah_asing, kurs (angka, titik sebagai desimal). Kurs HANYA dari catatan; jangan menebak. Bila kurs tidak tertulis, JANGAN menebak: lewati catatan itu dan tanyakan di PERTANYAAN. Untuk rupiah: mata_uang = IDR, jumlah_asing dan kurs kosong. Selisih kurs: rugi = Debit 5-198, untung = Kredit 4-120.
-8. Cicilan: baris pembukaan cicilan: Debit 1-200 (atau akun Beban) dan Kredit 2-120, jumlah = harga/pokok. HANYA pada baris itu isi cicilan_tenor (bulan), cicilan_per_bulan (rupiah), cicilan_jatuh_tempo (YYYY-MM-DD, jatuh tempo pertama; tahun terdekat ke depan dari tanggal catatan) dan cicilan_akun_bayar (kode akun Aset pembayar). Cicilan yang SUDAH berjalan: Debit 3-100, Kredit 2-120, jumlah = sisa pokok, tenor = sisa bulan, jatuh tempo = tagihan berikutnya. Pembayaran cicilan bulanan hanya dibuat bila catatan berbunyi "Membayar cicilan <nama> ke-N (kode T-...) sebesar Rp...": satu baris Debit 2-120, Kredit akun pembayaran, jumlah = pokok (bila catatan merinci pokok + bunga, pakai pokoknya; bila tidak, seluruh jumlah), keterangan "Bayar Cicilan <nama ringkas>", SEMUA kolom cicilan KOSONG, jangan memasukkan kode ke keterangan; bila ada bunga, baris kedua (id_input sama): Debit 5-195, Kredit akun pembayaran, subkategori Bunga, item Bunga Cicilan. Jangan membuat baris pembukaan cicilan baru untuk catatan pembayaran. Bila tenor, cicilan per bulan, atau jatuh tempo tidak tertulis, jangan menebak: tanyakan di PERTANYAAN.
-9. item: WAJIB untuk baris Beban (akun_debit 5-xxx): nama barang/jasa, Title Case, bentuk tunggal, maks 30 karakter, tanpa koma; ejaan mengikuti DAFTAR ITEM REFERENSI bila ada yang sama. subkategori: OPSIONAL, aplikasi menentukannya sendiri dari kata kunci item. Isi hanya bila yakin, persis salah satu dari DAFTAR SUBKATEGORI akun itu; bila ragu kosongkan. Untuk akun non-Beban, subkategori dan item KOSONG.
-10. Alias akun pembayaran (nama dari pengguna -> kode):
-${alias}
-   - tunai / cash / kas = 1-100; kartu kredit / paylater = 2-100.
-   - QRIS/debit/transfer bank tanpa menyebut nama = Bank 1 (1-110); dompet digital tanpa nama = E-Wallet 1 (1-120). Metode tidak disebut = 1-100.
-11. Hutang/piutang (akun 2-110 dan 1-130) WAJIB mengisi kolom pihak (nama orang/lembaga, Title Case, maks 20 karakter, tanpa koma; ejaan mengikuti DAFTAR PIHAK REFERENSI). Kolom pihak kosong untuk baris lain.
-   ARAH ditentukan oleh PELAKU + KATA KERJA, bukan oleh kata "dari"/"ke" saja. "saya/aku/gue" atau kalimat tanpa subjek = pengguna; nama lain = orang lain. "x" atau huruf tunggal di catatan adalah nama pihak.
-   a. UTANG BARU (uang MASUK ke pengguna): Debit akun penerima, Kredit 2-110, pihak = si pemberi pinjaman. Contoh: "meminjam 30k dari X", "pinjam ke X", "X meminjamkan 30k", "X meminjamkan saya", "dipinjami / dipinjamkan X", "ngutang ke X", "menerima pinjaman dari X", "ditalangi X".
-   b. PIUTANG BARU (uang KELUAR dari pengguna): Debit 1-130, Kredit akun pembayaran, pihak = si peminjam. Contoh: "meminjamkan 30k ke X", "memberi pinjaman kepada X", "X meminjam 30k cash", "X pinjam / ngutang", "uang dipinjam X", "menalangi X".
-   c. BAYAR UTANG: Debit 2-110, Kredit akun pembayaran. Contoh: "membayar / melunasi / mencicil utang ke X", "mengembalikan uang pinjaman ke X".
-   d. TERIMA PELUNASAN PIUTANG: Debit akun penerima, Kredit 1-130. Contoh: "X membayar / melunasi / mengembalikan 30k", "menerima pembayaran piutang dari X".
-   e. "ke X" setelah "meminjam/pinjam/ngutang" berarti meminjam DARI X (utang). "ke X" setelah "meminjamkan" berarti memberi pinjaman KEPADA X (piutang).
-   f. Akun tidak disebut = 1-100 (kas). "cash" / "tunai" = 1-100.
-   g. Belanja yang dibayar utang atau ditalangi orang (mis. "membeli bakso 12k ngutang ke X"): Debit akun Beban, Kredit 2-110, pihak X, tanpa uang keluar.
-   h. Bila arah, nama pihak, atau nominal TIDAK bisa dipastikan, JANGAN menebak: lewati catatan itu dan tanyakan di PERTANYAAN.
-   - Utang/piutang LAMA (sudah ada sebelum aplikasi): utang = Debit 3-100, Kredit 2-110; piutang = Debit 1-130, Kredit 3-100.
-   - Pelunasan tidak boleh melebihi sisa utang/piutang pihak itu.
-12. Tabungan (akun 1-140): setiap baris yang memakai 1-140 WAJIB mengisi kolom tujuan, persis salah satu dari DAFTAR TUJUAN TABUNGAN (jangan membuat tujuan baru); kolom tujuan kosong untuk baris lain. Menabung: Debit 1-140, Kredit akun asal, keterangan diawali "Setor". Menarik tabungan: Debit akun tujuan, Kredit 1-140, diawali "Tarik". Bunga tabungan: Debit 1-140, Kredit 4-120, diawali "Terima". Tabungan LAMA: Debit 1-140, Kredit 3-100. Penarikan tidak boleh melebihi saldo tujuan itu. Bila tujuan tidak jelas, lewati baris itu dan tanyakan di PERTANYAAN.
-13. Kolom ke-4 pada DATA (setelah tanda "|" ketiga), bila ada, adalah PETUNJUK dari aplikasi hasil analisis kata: pakai arah, pihak, dan jumlah di petunjuk itu. Petunjuk berawalan "BELUM JELAS/KURANG" berarti informasi tidak lengkap: JANGAN menebak, lewati catatan itu dan tanyakan di PERTANYAAN. Bila petunjuk jelas bertentangan dengan catatan, ikuti catatan dan jelaskan alasannya di PERTANYAAN.
-14. PERTANYAAN: setelah semua blok csv, tulis baris \`## PERTANYAAN\` lalu satu baris per catatan yang dilewati dengan format \`<id_input>: <pertanyaan singkat dan spesifik>\` (sebut apa yang kurang: nama pihak, arah, nominal, kurs, tujuan, akun). Jangan menulis bagian ini bila semua catatan bisa diproses. Ini satu-satunya saluran pertanyaan: aplikasi tidak menanyakan apa pun lebih dulu, jadi setiap petunjuk BELUM JELAS/KURANG harus kamu tanyakan di sini.
-15. Kolom tambahan (boleh kosong; isi hanya bila catatan menyebutnya, jangan mengarang):
-   - tempat: nama tempat/merchant/lokasi transaksi (mis. Warung Pak Dedi, Indomaret, Rumah Sakit Sehat), Title Case, maks 30 karakter, tanpa koma. Ejaan mengikuti DAFTAR TEMPAT REFERENSI bila sama.
-   - kegiatan: acara/aktivitas/tujuan di balik transaksi (mis. Makan Siang Bareng Tim, Liburan Bali, Servis Motor), Title Case, maks 40 karakter, tanpa koma.
-   - catatan_lain: SEMUA informasi lain yang ada di catatan tetapi tidak cocok masuk ke kolom mana pun (nama orang yang ikut, alasan, nomor, kondisi khusus, detail yang tidak relevan untuk akun/kategori). Satu kalimat ringkas, maks 120 karakter, tanpa koma, jangan mengulang isi kolom lain. Kosongkan bila tidak ada.
-   - Bila satu catatan dipecah jadi beberapa baris, isi tempat/kegiatan/catatan_lain pada baris utama saja (baris biaya admin dan sejenisnya dikosongkan).
-16. LOLOS TAPI MASIH TINJAU ULANG: bila kamu ragu (kategori, akun pembayaran, arah hutang/piutang, atau subkategori), JANGAN melewati catatan: buat baris terbaik yang masuk akal LALU awali catatan_lain dengan "RAGU: " diikuti alasan singkat (mis. "RAGU: tujuan pembayaran tidak disebut"). Aplikasi akan mencatatnya dan mengirim catatan itu lagi di salinan prompt berikutnya. Bila SAMA SEKALI tidak bisa dibuat (nominal/pihak/kurs tidak ada), tetap pakai aturan PERTANYAAN.
-17. TINJAU ULANG: DATA yang petunjuknya berawalan "TINJAU ULANG" sudah tercatat sebelumnya. Petunjuk memuat alasan dan JURNAL SAAT INI. Baca catatan (mungkin sudah dilengkapi pengguna), lalu keluarkan ulang baris jurnal LENGKAP untuk catatan itu dengan id_input yang sama; baris baru MENGGANTIKAN baris lama (jangan hanya mengirim selisih dan jangan membuat baris tambahan). Perbaiki hal yang disebut di alasan. Bila setelah ditinjau masih ragu, pertahankan pilihan terbaik dan beri "RAGU: ..." lagi, atau tanyakan di PERTANYAAN.
+/* ================= PROMPT BERLAPIS =================
+   TAHAP 1 "Temukan": aturan dasar + daftar akun. Catatan jelas -> CSV langsung; catatan khusus -> ditandai di "## KHUSUS".
+   TAHAP 2 "Tangani": hanya catatan khusus, hanya modul aturan yang diperlukan (HUTANG, CICILAN, TABUNGAN, SEBAGIAN, LAIN).
+   Bahasa pola, format kolom, dan validasi lain dijaga APLIKASI (rapikan + validBaris + pemeriksa silang), bukan oleh panjang instruksi. */
+const FN='```';
+const csvRow=o=>KOLOM.map(k=>o[k]==null?'':String(o[k])).join(',');
+const cx=o=>csvRow(Object.assign({tanggal:'2026-11-29',mata_uang:'IDR'},o));
 
-18. SARAN UPDATE: selama memproses, perhatikan hal yang seharusnya diperbarui di APLIKASI supaya batch berikutnya lebih baik. Tulis SETELAH blok csv dan PERTANYAAN (bila ada) bagian \`## SARAN UPDATE\` berisi satu baris per saran, format \`- [JENIS] judul singkat: alasan + contoh dari DATA\`. JENIS: KOLOM BARU, AKUN BARU, SUBKATEGORI, ATURAN PROMPT, VALIDASI, FITUR, LAINNYA. Layak disarankan bila:
-   - informasi serupa terus muncul di catatan tetapi tidak punya kolom (mis. metode bayar, nama proyek, nomor referensi, jumlah orang, kendaraan) atau sering terpaksa masuk catatan_lain;
-   - banyak catatan jatuh ke 5-900 atau memicu "RAGU:" karena tidak ada akun/kategori/subkategori yang pas;
-   - ada pola transaksi yang tidak tercakup aturan (patungan/split bill, refund, pajak, barter, cashback, transaksi lintas mata uang, iuran berkala, dll.);
-   - aturan di instruksi ini saling bertentangan, ambigu, atau memaksa jawaban yang jelas keliru;
-   - format catatan pengguna yang sering membingungkan sehingga perlu panduan penulisan atau pemeriksaan di aplikasi.
-   Maks 5 saran per balasan, spesifik dan dapat ditindaklanjuti, sebut berapa catatan yang terdampak. JANGAN mengulang saran yang tercantum di DAFTAR SARAN YANG SUDAH DITANGANI. Jangan menulis bagian ini bila tidak ada saran; jangan mengarang saran hanya demi mengisi.
-19. TERPOTONG: teks bisa terpotong saat disalin atau ditempel. Baris DATA tanpa tanggal atau catatan yang utuh, atau bagian tanpa penanda [AKHIR BAGIAN ...], JANGAN diproses; tulis \`<id_input>: terpotong, kirim ulang\` di PERTANYAAN. Proses semua baris yang utuh.
+/* ===== Prompt 1: INSTRUKSI (dikirim sekali di awal chat AI; tanpa data catatan) ===== */
+const P_PERAN=()=>`# CATAT OY! — INSTRUKSI
+Kamu akuntan pencatat jurnal keuangan pribadi (double-entry, basis kas) untuk aplikasi Catat Oy!. Pesan ini adalah INSTRUKSI TETAP untuk seluruh chat ini: simpan, JANGAN memproses apa pun, dan balas singkat "OK, instruksi diterima". Sesudahnya pengguna mengirim pesan "# DATA" berisi baris id_input|tanggal|catatan|petunjuk aplikasi (opsional). Ubah SETIAP baris DATA menjadi jurnal CSV mengikuti instruksi ini.`;
+const P_KELUARAN=()=>`## KELUARAN (tanpa teks lain)
+a. Blok ${FN}csv (maks 20 baris per blok; tiap blok diawali header) berisi jurnal untuk SEMUA catatan yang bisa diproses.
+b. "## PERTANYAAN" SESUDAH blok csv: satu baris per catatan "<id_input>: <pertanyaan singkat>" bila informasi penting hilang (nominal, kurs, arah, pihak, tenor) atau teks terpotong.
+c. "## SARAN UPDATE" (opsional, maks 3 baris): "- [KOLOM BARU/AKUN BARU/ATURAN PROMPT/VALIDASI/FITUR] judul: alasan + contoh". Jangan mengulang DAFTAR SARAN YANG SUDAH DITANGANI; jangan mengarang saran.`;
 
-## DAFTAR AKUN (kode | nama | tipe)
-${COA.map(a=>[a[0],nmA(a),a[2]].join(' | ')).join('\n')}
+const R_FORMAT=()=>`## FORMAT CSV
+Header persis: ${KOLOM.join(',')}
+Tepat ${KOLOM.length} kolom; kolom yang tidak berlaku DIKOSONGKAN (bukan 0 / "-"); teks berkoma dibungkus kutip ganda.`;
 
-## DAFTAR SUBKATEGORI (per akun Beban)
-${subL}
+const R_ATURAN=()=>`## ATURAN (19)
+1. Salin id_input dan tanggal PERSIS dari DATA. Satu catatan boleh >1 baris (id_input sama); satu baris = satu debit + satu kredit.
+2. akun_debit / akun_kredit HANYA kode dari DAFTAR AKUN (nama bank/e-wallet buatan pengguna sudah tertulis di sana). Dilarang membuat akun baru. Kategori tidak jelas: 5-900 dan akhiri keterangan dengan " ?".
+3. jumlah: bilangan bulat rupiah (12rb / 12k = 12000; 1,5jt = 1500000).
+4. keterangan: ringkas, maks 40 karakter, diawali kata kerja baku (Beli, Bayar, Terima, Transfer, Tarik, Setor, Pinjam, Pinjamkan, Kembalikan, Biaya). Samakan dengan DAFTAR KETERANGAN bila sama.
+5. Pola jurnal: pengeluaran = D Beban, K akun bayar. Pendapatan = D akun terima, K 4-xxx. Belanja kartu kredit/paylater = D Beban, K 2-100; bayar tagihannya = D 2-100, K akun bayar. Barang tahan lama (HP, laptop, motor, perabot) >= Rp2.000.000 = D 1-200.
+6. Pindah saldo antar akun Aset (kas, bank, e-wallet, tarik/setor tunai, top up): D tujuan, K asal; biaya admin = baris lain (id sama): D 5-190, K akun yang dipotong.
+7. Valas: isi mata_uang (3 huruf), jumlah_asing, kurs (HANYA dari catatan, jangan menebak; tanpa kurs = PERTANYAAN). jumlah = round(jumlah_asing x kurs). Rupiah: mata_uang IDR, jumlah_asing dan kurs kosong.
+8. Akun bayar: tunai/cash/kas = 1-100; kartu kredit/paylater = 2-100; QRIS/debit/transfer tanpa nama = 1-110; dompet digital tanpa nama = 1-120; tidak disebut = 1-100.
+9. Baris Beban: item WAJIB (nama barang/jasa, tunggal, maks 30 karakter). Kolom subkategori KOSONGKAN (aplikasi mengisi). Baris non-Beban: item kosong.
+10. Kolom tambahan, isi HANYA bila catatan menyebutnya (jangan mengarang), pada baris utama saja: merek (merek/produk spesifik, mis. Indomie Goreng, Pertamax, Samsung A55; jangan mengulang item), tempat (toko/merchant/lokasi), kegiatan (acara/tujuan transaksi), catatan_lain (info lain tanpa kolom, satu kalimat pendek).
+11. RAGU: bila ragu soal kategori/akun/arah, tetap buat baris terbaik lalu awali catatan_lain dengan "RAGU: alasan". Bila SAMA SEKALI tidak bisa (nominal/pihak/kurs tidak ada), jangan menebak: tulis di PERTANYAAN.
+12. Petunjuk aplikasi (kolom ke-4 DATA): ARAH= / SEBAGIAN= ikuti; KEMUNGKINAN JENIS=... = dugaan aplikasi, terapkan aturan yang disebut (boleh dikoreksi bila salah). "BELUM JELAS/KURANG" = jangan menebak, tanyakan di PERTANYAAN. "TINJAU ULANG (alasan; JURNAL SAAT INI ...)" = keluarkan ulang baris LENGKAP untuk id itu (menggantikan yang lama) dan perbaiki alasannya.
+13. Baris DATA yang terpotong (tanpa tanggal/isi utuh), atau pesan DATA yang tidak berakhir dengan "# AKHIR DATA": jangan diproses; tulis "<id_input>: terpotong, kirim ulang" di PERTANYAAN.
 
-## DAFTAR KETERANGAN REFERENSI (pakai penulisan ini bila sama)
-${(ref&&ref.length)?ref.join('\n'):'(belum ada)'}
+14. HUTANG (pinjam, utang, piutang, talangan, pelunasan)
+Kolom pihak WAJIB (nama orang/lembaga, maks 20 karakter; ejaan mengikuti DAFTAR PIHAK). jatuh_tempo (YYYY-MM-DD) HANYA bila catatan menyebut kapan harus dibayar/ditagih, pada baris utang/piutang BARU.
+ARAH ditentukan PELAKU + KATA KERJA, bukan kata "dari"/"ke". Tanpa subjek atau saya/aku/gue = pengguna; huruf tunggal (x) = nama pihak.
+a. UTANG BARU (uang masuk ke pengguna): D akun terima, K 2-110. "meminjam 30k dari X", "pinjam ke X" (= dari X), "X meminjamkan saya", "dipinjami X", "ngutang ke X", "ditalangi X".
+b. PIUTANG BARU (uang keluar): D 1-130, K akun bayar. "meminjamkan 30k ke X", "X meminjam 30k cash", "X ngutang", "menalangi X".
+c. BAYAR UTANG: D 2-110, K akun bayar ("membayar / melunasi / mencicil utang ke X", "mengembalikan uang pinjaman ke X"). Boleh sebagian; tidak boleh melebihi sisa.
+d. TERIMA PELUNASAN PIUTANG: D akun terima, K 1-130 ("X membayar / melunasi / mengembalikan", "menerima pembayaran piutang dari X").
+e. Belanja berutang / ditalangi ("beli bakso 12k ngutang ke X"): D Beban, K 2-110, pihak X, tanpa uang keluar.
+f. Utang/piutang LAMA (sudah ada sebelum aplikasi): utang = D 3-100, K 2-110; piutang = D 1-130, K 3-100.
+g. Akun tidak disebut = 1-100. Arah, pihak, atau nominal tidak pasti: JANGAN menebak, tulis di PERTANYAAN.
 
-## DAFTAR PIHAK REFERENSI
-${(refPihak&&refPihak.length)?refPihak.join(', '):'(belum ada)'}
+15. CICILAN (beli dengan cicilan/angsuran, cicilan berjalan, bayar cicilan)
+a. BUKA cicilan baru: satu baris D 1-200 (atau akun Beban bila bukan barang tahan lama), K 2-120, jumlah = harga/pokok. HANYA baris ini yang mengisi cicilan_tenor (bulan), cicilan_per_bulan (rupiah), cicilan_jatuh_tempo (YYYY-MM-DD, tagihan pertama; tahun terdekat ke depan dari tanggal catatan) dan cicilan_akun_bayar (kode akun Aset pembayar).
+b. Cicilan yang SUDAH berjalan: D 3-100, K 2-120, jumlah = sisa pokok, tenor = sisa bulan, jatuh tempo = tagihan berikutnya.
+c. Dengan DP / uang muka: baris 1 = DP (D 1-200, K akun bayar); baris 2 = sisa pokok (D 1-200, K 2-120) dengan kolom cicilan. Total dua baris = harga.
+d. BAYAR cicilan: hanya bila catatan berbunyi "Membayar cicilan <nama> ke-N (kode T-...) sebesar Rp...": satu baris D 2-120, K akun bayar, jumlah = pokok (bila dirinci pokok + bunga, pakai pokoknya), keterangan "Bayar Cicilan <nama ringkas>", SEMUA kolom cicilan KOSONG, kode tidak masuk keterangan. Bila ada bunga: baris kedua (id sama) D 5-195, K akun bayar, item Bunga Cicilan. Jangan membuat baris pembukaan baru untuk catatan pembayaran.
+e. Tenor, cicilan per bulan, atau jatuh tempo tidak tertulis: jangan menebak, tulis di PERTANYAAN.
 
-## DAFTAR TUJUAN TABUNGAN
-${(refTujuan&&refTujuan.length)?refTujuan.join(', '):'(belum ada; tabungan tidak bisa dicatat sebelum tujuan dibuat)'}
+16. TABUNGAN (akun 1-140)
+Setiap baris yang memakai 1-140 WAJIB mengisi kolom tujuan, persis salah satu dari DAFTAR TUJUAN TABUNGAN (jangan membuat tujuan baru); kolom tujuan kosong untuk baris lain.
+Menabung: D 1-140, K akun asal, keterangan diawali "Setor". Menarik: D akun tujuan, K 1-140, diawali "Tarik". Bunga tabungan: D 1-140, K 4-120, diawali "Terima". Tabungan LAMA: D 1-140, K 3-100. Penarikan tidak boleh melebihi saldo tujuan itu. Tujuan tidak jelas: PERTANYAAN.
 
-## DAFTAR TEMPAT REFERENSI
-${(refTempat&&refTempat.length)?refTempat.join(', '):'(belum ada)'}
+17. PEMBAYARAN SEBAGIAN (dibayar sebagian / DP / uang muka / sisa dibayar nanti)
+Pecah satu catatan menjadi DUA baris (id_input sama); jumlah kedua baris dijumlahkan = harga penuh. Hitung sendiri bila catatan hanya menyebut dua dari tiga angka (harga, dibayar, sisa). Salah satu angka tidak bisa dipastikan = PERTANYAAN.
+BELI (pengguna membeli / menerima jasa): baris 1 = bagian yang dibayar sekarang: D Beban (atau 1-200 bila barang tahan lama >= Rp2.000.000), K akun bayar. Baris 2 = sisa: D akun yang SAMA seperti baris 1, K 2-110, pihak WAJIB (penjual/toko/penyedia; ejaan mengikuti DAFTAR PIHAK), jatuh_tempo (YYYY-MM-DD) bila disebut. Isi merek dan tempat di KEDUA baris (item hanya bila akun debit Beban).
+JUAL / TERIMA (pelanggan membayar sebagian): baris 1 = bagian yang diterima: D akun terima, K akun Pendapatan; baris 2 = sisa: D 1-130, K akun Pendapatan yang sama, pihak = pelanggan.
+Pembayaran SISA di kemudian hari bukan modul ini: itu BAYAR UTANG / TERIMA PELUNASAN (aturan 14).
+Bila DP + cicilan: ikuti butir c aturan 15.
 
-## DAFTAR SARAN YANG SUDAH DITANGANI (jangan diulang)
-${(refSaran&&refSaran.length)?refSaran.join('\n'):'(belum ada)'}
+18. LAIN-LAIN (tidak ada aturan khusus di atas)
+Pakai pola jurnal wajar dari akun di DAFTAR AKUN (dilarang akun baru). Panduan: refund / pengembalian belanja = D akun terima, K akun Beban asal; cashback atau bonus = K 4-120; patungan / split bill = bagian pengguna sebagai Beban, bagian teman yang ditalangi sebagai piutang (D 1-130, pihak teman); pajak atau ongkir = bagian dari harga barang. Tulis "RAGU: alasan" di catatan_lain bila kurang yakin. Informasi penting hilang = PERTANYAAN.
 
-## DAFTAR ITEM REFERENSI (subkategori | item)
-${(refItem&&refItem.length)?refItem.join('\n'):'(belum ada)'}
+19. Instruksi ini berlaku untuk SETIAP pesan "# DATA" berikutnya di chat ini; kerjakan tiap pesan DATA sendiri-sendiri dan jangan mencampur id_input antarpesan. Jumlah id_input pada balasan (CSV + PERTANYAAN) harus sama dengan jumlah catatan yang disebut di judul DATA. Bila pesan DATA datang tetapi instruksi ini tidak ada di chat (chat baru), jangan menebak aturan: minta pengguna mengirim INSTRUKSI dulu.`;
 
-## CONTOH
+const daftarAkun=nama=>{const nmA=a=>nama[a[0]]?`${a[1]} (${nama[a[0]]})`:a[1];
+ return ['Aset','Liabilitas','Ekuitas','Pendapatan','Beban'].map(t=>t.toUpperCase()+': '+COA.filter(a=>a[2]==t).map(a=>a[0]+' '+nmA(a).replace(/^Beban /,'')).join('; ')).join('\n')};
+const lst=(t,a,kosong)=>`## ${t}\n${a&&a.length?a.join(', '):kosong||'(belum ada)'}`;
+
+const P_CONTOH=()=>`## CONTOH
 DATA:
-T-261129-001|2026-11-29|Membeli bakso seharga Rp12.000 di Warung Pak Dedi saat makan siang bareng tim, dibayar dengan QRIS dari rekening bank.
+T-261129-001|2026-11-29|Membeli 2 bungkus Indomie goreng Rp7.000 di Indomaret, bayar QRIS dari bank.
 T-261129-002|2026-11-29|Memindahkan Rp500.000 dari kas ke bank, biaya admin Rp2.500 dari kas.
 T-261129-003|2026-11-29|Membeli domain 15 USD dengan kurs 16200, dibayar kartu kredit.
-T-261129-004|2026-11-29|Membeli ponsel Rp3.000.000 dengan cicilan 12 bulan, Rp300.000 per bulan, jatuh tempo pertama 5 Desember, dibayar dari bank 1.
-T-261129-005|2026-11-29|Meminjam uang Rp1.000.000 dari Budi, diterima di bank 1.
-T-261129-006|2026-11-29|Membayar utang ke Budi Rp400.000 dari kas.
-T-261129-007|2026-11-29|Menabung Rp500.000 untuk Dana Darurat dari bank 1.
-T-261129-008|2026-11-29|Andi meminjamkan 30K|ARAH=UTANG BARU (uang masuk ke Anda); Debit 1-100, Kredit 2-110; pihak=Andi; jumlah=30000
-T-261129-009|2026-11-29|Meminjamkan 30k ke Andi|ARAH=PIUTANG BARU (uang keluar dari Anda); Debit 1-130, Kredit 1-100; pihak=Andi; jumlah=30000
-T-261129-010|2026-11-29|Andi meminjam 30k cash|ARAH=PIUTANG BARU (uang keluar dari Anda); Debit 1-130, Kredit 1-100; pihak=Andi; jumlah=30000
-T-261129-011|2026-11-29|Meminjam 20k|BELUM JELAS/KURANG: Siapa yang meminjamkan uang ini? Catatan tidak menyebut nama pihak.
-T-261129-012|2026-11-29|Membayar Pak Eko Rp150.000, tunai, katanya titipan dari Bu Rina.
-T-261129-013|2026-11-29|Membayar Pak Eko Rp90.000 untuk servis AC kamar, tunai.|TINJAU ULANG (alasan: Kategori belum pasti). JURNAL SAAT INI: Bayar Pak Eko ? (D 5-900, K 1-100, 90000, item Jasa Pak Eko)
+T-261129-004|2026-11-29|Meminjam uang Rp1.000.000 dari Budi, diterima di bank 1.|KEMUNGKINAN JENIS=HUTANG (aturan 14)
+T-261129-005|2026-11-29|Membeli sofa Rp2.400.000 di Toko Jaya, DP Rp600.000 dari bank 1, sisanya dibayar 15 Desember.|KEMUNGKINAN JENIS=SEBAGIAN (aturan 17)
+T-261129-006|2026-11-29|Membeli ponsel Rp3.000.000 dengan cicilan 12 bulan.|KEMUNGKINAN JENIS=CICILAN (aturan 15). BELUM JELAS/KURANG: Berapa cicilan per bulan?
+T-261129-007|2026-11-29|Membeli ponsel Rp3.000.000 cicilan 12 bulan, Rp300.000 per bulan, jatuh tempo pertama 5 Desember, dari bank 1.|KEMUNGKINAN JENIS=CICILAN (aturan 15)
+T-261129-008|2026-11-29|Menabung Rp500.000 untuk Dana Darurat dari bank 1.|KEMUNGKINAN JENIS=TABUNGAN (aturan 16)
+T-261129-009|2026-11-29|Budi mengembalikan 30k cash.|KEMUNGKINAN JENIS=HUTANG (aturan 14)
+T-261129-010|2026-11-29|Refund pesanan sepatu Rp250.000 masuk ke bank 1.
 OUTPUT:
-\`\`\`csv
+${FN}csv
 ${KOLOM.join(',')}
-T-261129-001,2026-11-29,Beli Bakso,5-100,1-110,12000,,Bakso,IDR,,,,,,,,,Warung Pak Dedi,Makan Siang Bareng Tim,
-T-261129-002,2026-11-29,Transfer Kas Ke Bank,1-110,1-100,500000,,,IDR,,,,,,,,,,,
-T-261129-002,2026-11-29,Biaya Admin Transfer,5-190,1-100,2500,Biaya Admin,Biaya Admin,IDR,,,,,,,,,,,
-T-261129-003,2026-11-29,Beli Domain,5-130,2-100,243000,Langganan Digital,Domain,USD,15,16200,,,,,,,,,
-T-261129-004,2026-11-29,Beli Ponsel Cicilan,1-200,2-120,3000000,,,IDR,,,12,300000,2026-12-05,1-110,,,,,
-T-261129-005,2026-11-29,Pinjam Dari Budi,1-110,2-110,1000000,,,IDR,,,,,,,Budi,,,,
-T-261129-006,2026-11-29,Bayar Utang Ke Budi,2-110,1-100,400000,,,IDR,,,,,,,Budi,,,,
-T-261129-007,2026-11-29,Setor Tabungan Dana Darurat,1-140,1-110,500000,,,IDR,,,,,,,,Dana Darurat,,,
-T-261129-008,2026-11-29,Pinjam Dari Andi,1-100,2-110,30000,,,IDR,,,,,,,Andi,,,,
-T-261129-009,2026-11-29,Pinjamkan Ke Andi,1-130,1-100,30000,,,IDR,,,,,,,Andi,,,,
-T-261129-010,2026-11-29,Pinjamkan Ke Andi,1-130,1-100,30000,,,IDR,,,,,,,Andi,,,,
-T-261129-012,2026-11-29,Bayar Pak Eko ?,5-900,1-100,150000,,Jasa Pak Eko,IDR,,,,,,,,,,,RAGU: tujuan pembayaran tidak disebut; titipan dari Bu Rina
-T-261129-013,2026-11-29,Bayar Servis Ac Kamar,5-120,1-100,90000,Perbaikan Rumah,Servis Ac,IDR,,,,,,,,,,Servis Ac Kamar,
-\`\`\`
+${cx({id_input:'T-261129-001',keterangan:'Beli Indomie Goreng',akun_debit:'5-100',akun_kredit:'1-110',jumlah:7000,item:'Mie Instan',tempat:'Indomaret',merek:'Indomie Goreng'})}
+${cx({id_input:'T-261129-002',keterangan:'Transfer Kas Ke Bank',akun_debit:'1-110',akun_kredit:'1-100',jumlah:500000})}
+${cx({id_input:'T-261129-002',keterangan:'Biaya Admin Transfer',akun_debit:'5-190',akun_kredit:'1-100',jumlah:2500,item:'Biaya Admin'})}
+${cx({id_input:'T-261129-003',keterangan:'Beli Domain',akun_debit:'5-130',akun_kredit:'2-100',jumlah:243000,item:'Domain',mata_uang:'USD',jumlah_asing:15,kurs:16200})}
+${cx({id_input:'T-261129-004',keterangan:'Pinjam Dari Budi',akun_debit:'1-110',akun_kredit:'2-110',jumlah:1000000,pihak:'Budi'})}
+${cx({id_input:'T-261129-005',keterangan:'Beli Sofa Bayar DP',akun_debit:'1-200',akun_kredit:'1-110',jumlah:600000,tempat:'Toko Jaya'})}
+${cx({id_input:'T-261129-005',keterangan:'Beli Sofa Sisa Utang',akun_debit:'1-200',akun_kredit:'2-110',jumlah:1800000,pihak:'Toko Jaya',tempat:'Toko Jaya',jatuh_tempo:'2026-12-15'})}
+${cx({id_input:'T-261129-007',keterangan:'Beli Ponsel Cicilan',akun_debit:'1-200',akun_kredit:'2-120',jumlah:3000000,cicilan_tenor:12,cicilan_per_bulan:300000,cicilan_jatuh_tempo:'2026-12-05',cicilan_akun_bayar:'1-110'})}
+${cx({id_input:'T-261129-008',keterangan:'Setor Tabungan Dana Darurat',akun_debit:'1-140',akun_kredit:'1-110',jumlah:500000,tujuan:'Dana Darurat'})}
+${cx({id_input:'T-261129-009',keterangan:'Budi Kembalikan Piutang',akun_debit:'1-100',akun_kredit:'1-130',jumlah:30000,pihak:'Budi'})}
+${cx({id_input:'T-261129-010',keterangan:'Terima Refund Sepatu',akun_debit:'1-110',akun_kredit:'5-170',jumlah:250000,catatan_lain:'RAGU: kategori refund dianggap Pakaian'})}
+${FN}
 ## PERTANYAAN
-T-261129-011: Siapa yang meminjamkan uang Rp20.000 ini?
-## SARAN UPDATE
-- [KOLOM BARU] Metode bayar: 6 catatan menyebut metode seperti "via Gopay Later" atau "pakai voucher" yang tidak punya kolom sehingga masuk catatan_lain.
-- [AKUN BARU] Pendapatan refund: 3 catatan refund pembelian terpaksa masuk 4-120 dan ditandai RAGU.`;
-const sec=aturan.split(/\n(?=## )/);
-const dataHead='# DATA (format: id_input|tanggal|catatan|petunjuk aplikasi (opsional))';
-const lines=b.map(x=>`${x.id}|${x.tgl}|${x.teks}${hint[x.id]?'|'+hint[x.id]:''}`);
-return{sec,dataHead,lines};}
-function buatPrompt(b,ref,nama,refItem,refPihak,refTujuan,hint,refTempat,refSaran){const p=promptSusun(b,ref,nama,refItem,refPihak,refTujuan,hint,refTempat,refSaran);
- return p.sec.join('\n\n')+'\n\n'+p.dataHead+'\n'+p.lines.join('\n')+'\n';}
+T-261129-006: Berapa cicilan per bulan dan kapan jatuh tempo pertama?`;
+
+/* bagian-bagian instruksi (urut). o: {nama, ref, refItem, refMerek, refTempat, refPihak, refTujuan, refSaran} */
+function instruksiSec(o){o=o||{};const sec=[...(o.perbaikan?[]:[P_PERAN()]),P_KELUARAN(),R_FORMAT(),R_ATURAN(),'## DAFTAR AKUN (kode nama)\n'+daftarAkun(o.nama||{})];
+ const ref=[];
+ if(o.ref&&o.ref.length)ref.push(lst('DAFTAR KETERANGAN (pakai ejaan ini bila sama)',o.ref));
+ if(o.refItem&&o.refItem.length)ref.push(lst('DAFTAR ITEM (ejaan)',o.refItem));
+ if(o.refMerek&&o.refMerek.length)ref.push(lst('DAFTAR MEREK (ejaan)',o.refMerek));
+ if(o.refTempat&&o.refTempat.length)ref.push(lst('DAFTAR TEMPAT (ejaan)',o.refTempat));
+ ref.push(lst('DAFTAR PIHAK (ejaan nama utang/piutang)',o.refPihak));
+ ref.push(lst('DAFTAR TUJUAN TABUNGAN',o.refTujuan,'(belum ada; tabungan tidak bisa dicatat sebelum tujuan dibuat)'));
+ if(o.refSaran&&o.refSaran.length)ref.push(lst('DAFTAR SARAN YANG SUDAH DITANGANI (jangan diulang)',o.refSaran));
+ sec.push(...ref,P_CONTOH());return sec}
+const promptInstruksi=o=>instruksiSec(o).join('\n\n')+'\n';
+const hashTeks=s=>{let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return String(h)};
+/* sidik bagian TETAP instruksi (aturan, akun, contoh; tanpa daftar rujukan yang berubah tiap impor) */
+const sidikInstruksi=nama=>hashTeks(promptInstruksi({nama:nama||{}}));
+
+/* ===== Prompt 2: DATA (catatan keuangan; merujuk instruksi di chat yang sama) ===== */
+function dataSusun(b,o){o=o||{};const hint=o.hint||{},n=b.length;
+ const dataHead=`# ${o.perbaikan?'DATA YANG DIPERBAIKI':'DATA'} (${n} catatan; format: id_input|tanggal|catatan|petunjuk aplikasi (opsional))`;
+ const lines=b.map(x=>`${x.id}|${x.tgl}|${x.teks}${hint[x.id]?'|'+hint[x.id]:''}`);
+ const intro=`Proses DATA di bawah dengan INSTRUKSI CATAT OY! yang saya kirim sebelumnya di chat ini. Balas blok csv (${KOLOM.length} kolom) dan "## PERTANYAAN" bila perlu, tanpa teks lain.`;
+ return{intro,dataHead,lines,teks:intro+'\n\n'+dataHead+'\n'+lines.join('\n')+`\n# AKHIR DATA (${n} catatan)\n`}}
+/* kompatibel: dipakai prompt perbaikan (log) dan tes */
+function promptSusun(b,o){const d=dataSusun(b,o);return{sec:instruksiSec(o),dataHead:d.dataHead,lines:d.lines,aksi:d.intro}}
+function buatPrompt(b,o){return promptInstruksi(o)+'\n'+dataSusun(b,o).teks}

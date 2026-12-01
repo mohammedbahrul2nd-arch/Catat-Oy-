@@ -7,16 +7,32 @@ Alur mingguan:
    - Pindah saldo: `Memindahkan Rp500.000 dari kas ke bank, biaya admin Rp2.500 dari kas.`
    - Valas (tulis kurs di catatan): `Membeli domain 15 USD dengan kurs 16200, dibayar kartu kredit.`
    - Cicilan: `Membeli ponsel Rp3.000.000 dengan cicilan 12 bulan, Rp300.000 per bulan, jatuh tempo pertama 5 Desember, dibayar dari bank 1.`
-2. **Ekspor/Impor** (satu tab) – Ekspor: tekan **Salin**, tempel teks ke AI (tanpa file). Impor: salin balasan CSV AI, tekan **Tempel & Impor**; divalidasi ketat, duplikat dilewati. Bila ada error atau catatan yang tidak tercakup, tekan **Salin log + prompt perbaikan** dan tempel ke AI lagi.
+2. **Ekspor/Impor** (satu tab) – Ekspor: tombol 1 **Salin instruksi** (sekali di awal chat AI), tombol 2 **Salin catatan keuangan** (tiap kali ada catatan baru), tempel ke AI (tanpa file). Impor: salin balasan CSV AI, tekan **Tempel & Impor**; divalidasi ketat, duplikat dilewati. Bila ada error atau catatan yang tidak tercakup, tekan **Salin log + prompt perbaikan** dan tempel ke AI lagi.
 4. **Laporan** – anggaran, beban per kategori, rincian Kategori > Sub kategori > Item, tren, Laba Rugi, Neraca, Buku Jurnal.
 5. **Hutang** – pinjam/meminjamkan dan pelunasan juga lewat Catat (mis. `Meminjam uang Rp1.000.000 dari Budi, diterima di bank 1.` / `Membayar utang ke Budi Rp400.000 dari kas.`). Tab Hutang memantau sisa per pihak; tombolnya hanya mengisi kolom Catat. Pelunasan tidak boleh melebihi sisa.
 6. **Cicilan** – rencana terdaftar otomatis saat impor; tombol bayar membuat jurnal pokok + bunga.
 
 Tab **Atur**: Saldo Awal (sekali per akun), nama Bank (kartu penamaan baru muncul setelah ada akun yang dinamai, lewat tombol Ubah nama akun) 1–5 / E-Wallet 1–3, anggaran, backup. Tombol **Undo** dan **Redo** di header membatalkan/mengulang input terakhir (maks 20).
 
+## Pembaruan (v14)
+- **Prompt kembali ke satu alur, dua tombol salin** (kartu Ekspor): **Salin instruksi** (peran, format CSV 22 kolom, 19 aturan, daftar akun, daftar rujukan, contoh; tanpa data catatan; kirim sekali di awal chat AI) dan **Salin catatan keuangan** (kalimat pengantar yang merujuk instruksi di chat yang sama + `# DATA` + baris `id|tanggal|catatan|petunjuk` + `# AKHIR DATA`). Hanya tombol kedua yang menandai catatan `diekspor`. Tiap tombol menampilkan jumlah karakter dan status ✓ Tersalin; bila clipboard gagal, teks ditampilkan lewat `manual()`.
+- **Alur berlapis v13 dihapus**: Tahap 1/Tahap 2, kartu `#tahap2`, status `khusus`, field `kh`/`tahap`, `## KHUSUS`, `parseKhusus`/`terapKhusus`/`khBanner`, `modulDari`/`daftar1`/`daftar2`, pemecahan bagian prompt, dan opsi "Instruksi sudah ada". Status catatan: baru → diekspor → selesai/ulang.
+- **Teks aturan**: `coa.js` (`promptInstruksi`, `dataSusun`; `promptSusun`/`buatPrompt` tetap ada). Aturan 1-13 = aturan dasar, 14 Hutang, 15 Cicilan, 16 Tabungan, 17 Pembayaran sebagian (dua baris, sisa ke 2-110 dengan pihak atau D 1-130 untuk penjualan; DP + cicilan), 18 Lain-lain, 19 cara pakai di chat. Teks disusun ulang dari v13 (zip v12 tidak tersedia saat pengerjaan), jadi bukan salinan persis v12; bandingkan dengan v12 bila perlu.
+- **Pengembangan prompt 1 & turunannya**: (a) kolom ke-4 data memuat `KEMUNGKINAN JENIS=HUTANG+SEBAGIAN (aturan 14, 17)` dari `triase` lokal, menunjuk nomor aturan; (b) judul `# DATA (N catatan)` dan penutup `# AKHIR DATA`: AI diminta memastikan jumlah id_input balasan = N dan menandai pesan terpotong (aturan 13, 19); (c) pemberitahuan di kartu Ekspor bila bagian tetap instruksi (aturan, daftar akun) berubah sejak terakhir disalin (`sidikInstruksi`), supaya chat AI baru tidak memakai instruksi lama; (d) aturan 19: pesan DATA tanpa instruksi di chat = AI meminta instruksi, tidak menebak.
+- `## PERTANYAAN` dan `## SARAN UPDATE` tetap ditangani.
+- Tes: `node tests/tes-hutang.js`, `node tests/tes-sebagian.js`, `node tests/e2e4.js` (butuh `python3 -m http.server 8765`). `e2e.js` dan `e2e2.js` dihapus (usang sejak v11). Satu file: `python3 build.py`.
+
+## Pembaruan (v13)
+- **Sistem lokal diperkuat**: perapian otomatis (kode akun, angka, huruf kapital, panjang, koma, item/subkategori non-Beban) menggantikan aturan format di prompt; kategori 5-900 diperbaiki dari kata kunci; merek/tempat diisi dari kamus (`BRAND` di `coa.js`) bila AI mengosongkan; pemeriksa silang nominal & akun CSV terhadap catatan; sub kategori tidak lagi diminta dari AI.
+- **Pembayaran sebagian**: beli/jual dengan DP, uang muka, atau sisa dibayar nanti. Pembaca lokal (`sebagianBaca`) menghitung harga/dibayar/sisa/pihak; jurnal = 2 baris (dibayar + sisa ke 2-110 dengan pihak, atau D 1-130 untuk penjualan); validator menolak CSV tanpa baris sisa. Pelunasan sisa lewat alur Hutang yang sudah ada. DP + cicilan didukung (modul CICILAN).
+- **Kolom baru** (CSV 22 kolom, CSV lama 20/17/16/15/6 tetap terbaca): `merek` (produk/merek), `jatuh_tempo` (utang/piutang baru). Muncul di Jurnal, edit, pencarian.
+- **Insight** (Laporan › Insight): laju belanja + jatah aman per hari, kekayaan bersih 6 bulan + berapa hari dana cukup, hari paling boros, kalender belanja, merek & tempat teratas, langganan rutin terdeteksi, jajan kecil, transaksi tak biasa.
+- **Fitur praktis**: pengingat jatuh tempo (utang, piutang, cicilan) di Catat & Kelola; jatuh tempo per pihak di Hutang; chip *Sering dicatat*; pengingat backup (≥14 hari).
+- Tes: lihat v14.
+
 ## Pembaruan (v12)
 - **Catat**: daftar catatan dan banner cicilan di tab Catat diganti ringkasan satu baris ("N catatan belum diolah"); ketuk untuk membuka Proses dengan AI. Cicilan jatuh tempo tetap terlihat di Kelola.
-- **Ekspor**: pilihan "Batas karakter per salinan" dihapus (batas tetap 8.000 karakter; pemecahan bagian tetap otomatis).
+- **Ekspor**: pemecahan bagian (Bagian 1/5, dst.) dan pilihan batas karakter dihapus; satu tombol *Salin prompt* menyalin seluruh teks. Opsi "Instruksi sudah ada di chat AI ini" tetap ada.
 - **Data dummy**: kini panel terpisah bergaris putus-putus di bawah Proses dengan AI, dengan langkah 1 Buat data, 2 Masukkan data, dan Isi cepat.
 
 ## Pembaruan (v11)
@@ -53,7 +69,7 @@ Tab **Atur**: Saldo Awal (sekali per akun), nama Bank (kartu penamaan baru muncu
 - **Sub kategori**: ditentukan aplikasi dari kata kunci item/keterangan setelah impor (Kelola › Sub Kategori: ubah kata kunci, tambah sub, terapkan ulang, klasifikasi item yang belum cocok). Kolom `subkategori` dari AI kini opsional.
 - Tes: `node tests/tes-hutang.js`; uji browser `node tests/e2e.js` (server statis di port 8765).
 
-CSV: `id_input,tanggal,keterangan,akun_debit,akun_kredit,jumlah,subkategori,item,mata_uang,jumlah_asing,kurs,cicilan_tenor,cicilan_per_bulan,cicilan_jatuh_tempo,cicilan_akun_bayar,pihak,tujuan,tempat,kegiatan,catatan_lain` (CSV lama 17, 16, 15 dan 6 kolom tetap terbaca).
+CSV: `id_input,tanggal,keterangan,akun_debit,akun_kredit,jumlah,subkategori,item,mata_uang,jumlah_asing,kurs,cicilan_tenor,cicilan_per_bulan,cicilan_jatuh_tempo,cicilan_akun_bayar,pihak,tujuan,tempat,kegiatan,catatan_lain,merek,jatuh_tempo` (CSV lama 17, 16, 15 dan 6 kolom tetap terbaca).
 Akun, subkategori & aturan: `coa.js` (satu sumber untuk prompt dan validasi).
 
 ## Fitur lain

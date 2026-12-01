@@ -11,7 +11,8 @@ const STOP=new Set((', dari dr ke kepada pada sama ama oleh untuk utk buat denga
  'dibayar dibayarkan diterima diambil dipotong secara via lewat pakai memakai menggunakan cash tunai kas transfer tf qris bank rekening ewallet e-wallet dompet digital '+
  'uang duit rupiah rp sebagai keperluan hari ini tadi kemarin pagi siang sore malam besok telah sudah sedang akan mau ingin baru lagi sempat pernah juga ya nih deh dong '+
  'mencatat catat bahwa tersebut itu sebagian seluruh semua lunas cicilan angsuran pinjaman utang hutang piutang utangnya hutangnya pelunasan pembayaran pengembalian bayaran talangan '+
- 'minggu bulan tanggal tgl jam pukul di dalam saat ketika setelah sebelum kembali balik lama kini sekarang sebuah satu sejumlah').split(' '));
+ 'minggu bulan tanggal tgl jam pukul di dalam saat ketika setelah sebelum kembali balik lama kini sekarang sebuah satu sejumlah '+
+ 'dp muka panjar sisanya sisa kekurangan kekurangannya selebihnya dulu nanti depan').split(' '));
 const AKUNW=new Set(['kas','tunai','cash','kontan','bank','rekening','transfer','tf','qris','ewallet','e-wallet','gopay','ovo','shopeepay','linkaja','debit','atm','mbanking','m-banking','wallet']);
 const R_LEND=/^(meminjamkan|minjamkan|pinjamkan|meminjami|minjami|pinjami|minjemin|minjamin|meminjemin|pinjemin|pinjamin|meminjamin|menghutangi|menghutangkan|mengutangi|mengutangkan|ngutangin|ngutangi|ngutangkan|ngehutangin|menalangi|menalangkan|nalangin|nalangi|talangin|talangi)$/;
 const R_BORROW=/^(meminjam|minjam|pinjam|pinjem|meminjem|minjem|berutang|berhutang|ngutang|ngehutang|mengutang|menghutang)$/;
@@ -129,6 +130,7 @@ function cocokPihak(n,known){if(!n)return n;const k=(known||[]).find(x=>x.toLowe
 /* ---------- inti: analisisHP ---------- */
 function analisisHP(teks,opt){opt=opt||{};const t=String(teks||'').trim();if(!t)return null;
  if(/\(kode T-\d{6}-\d{3}\)/.test(t))return null;
+ if(sebagianBaca(t))return null;   // beli/jual dibayar sebagian: dibaca modul SEBAGIAN, bukan hutang biasa
  const low=t.toLowerCase();
  AKUNX=new Set();Object.values(K_().nama||{}).forEach(n=>String(n).toLowerCase().split(/\s+/).forEach(w=>w&&AKUNX.add(w)));
  const known=opt.known||[];
@@ -227,10 +229,100 @@ function analisisHP(teks,opt){opt=opt||{};const t=String(teks||'').trim();if(!t)
   R.tanya.push('Arah tidak jelas: kata "piutang" saja tidak menyebut uang keluar. Apakah Anda meminjamkan uang baru (uang keluar), menerima pelunasan, atau ini piutang lama?');const fr=prep(tok,new Set(['dari','dr','ke','kepada','pada']),v.i+1);R.pihak=fr&&fr.nama||'';R.yakin='rendah'}
  return selesai()}
 
+
+/* ---------- tanggal janji bayar: "jatuh tempo 15 Desember", "bulan depan", "minggu depan", "tanggal 20", "30 hari lagi" ---------- */
+const BLN_={januari:1,februari:2,maret:3,april:4,mei:5,juni:6,juli:7,agustus:8,september:9,oktober:10,november:11,desember:12,jan:1,feb:2,mar:3,apr:4,jun:6,jul:7,agu:8,agt:8,ags:8,sep:9,okt:10,nov:11,des:12};
+function tglJanji(t,base){base=/^\d{4}-\d{2}-\d{2}$/.test(base||'')?base:new Date().toLocaleDateString('sv-SE');
+ const low=String(t||'').toLowerCase().replace(/\s+/g,' '),pad=n=>String(n).padStart(2,'0'),[by,bm,bd]=base.split('-').map(Number);
+ const dim=(y,m)=>new Date(Date.UTC(y,m,0)).getUTCDate(),iso=(y,m,d)=>{const dt=new Date(Date.UTC(y,m-1,Math.min(d,dim(y,m))));return dt.toISOString().slice(0,10)};
+ const addD=n=>{const dt=new Date(Date.UTC(by,bm-1,bd+n));return dt.toISOString().slice(0,10)},addM_=n=>{const dt=new Date(Date.UTC(by,bm-1+n,1));return iso(dt.getUTCFullYear(),dt.getUTCMonth()+1,bd)};
+ const parse=w=>{let m;
+  if((m=w.match(/(\d{4})-(\d{2})-(\d{2})/)))return m[0];
+  if((m=w.match(/\b(\d{1,2})\s+(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|jan|feb|mar|apr|jun|jul|agu|agt|ags|sep|okt|nov|des)[a-z]*\.?(?:\s+(\d{4}))?/))){
+   const d=+m[1],mo=BLN_[m[2]];if(d<1||d>31)return '';const y=m[3]?+m[3]:by;let r=iso(y,mo,d);if(!m[3]&&r<base)r=iso(y+1,mo,d);return r}
+  if((m=w.match(/\b(\d+)\s*(hari|minggu|bulan)\s+(lagi|ke depan|kemudian)/))){const n=+m[1];return m[2]=='hari'?addD(n):m[2]=='minggu'?addD(7*n):addM_(n)}
+  if(/\bbulan depan\b/.test(w))return addM_(1);
+  if(/\bminggu depan\b/.test(w))return addD(7);
+  if(/\blusa\b/.test(w))return addD(2);
+  if(/\bbesok\b/.test(w))return addD(1);
+  if(/\bakhir bulan\b/.test(w)){const r=iso(by,bm,dim(by,bm));return r>=base?r:iso(by,bm+1,dim(by,bm+1))}
+  if((m=w.match(/\b(?:tanggal|tgl)\s*(\d{1,2})\b/))){const d=+m[1];if(d<1||d>31)return '';let r=iso(by,bm,d);if(r<base){const dt=new Date(Date.UTC(by,bm,1));r=iso(dt.getUTCFullYear(),dt.getUTCMonth()+1,d)}return r}
+  return ''};
+ const re=/(jatuh tempo|tempo|dibayar|bayar|dilunasi|lunas|ditagih|tagih|sampai|paling lambat|selambatnya|batas|deadline|sisanya|sisa|kekurangan)/g;let mm;
+ while((mm=re.exec(low))){const r=parse(low.slice(mm.index));if(r)return r}
+ return ''}
+
+/* ---------- pembayaran SEBAGIAN (beli / jual): harga penuh, dibayar sekarang, sisa, pihak ---------- */
+const RE_SEB=/\b(dp|d\.p|uang muka|panjar|bayar dulu|dibayar dulu|bayar di muka|dibayar di muka|dibayar sebagian|bayar sebagian|membayar sebagian|dibayarkan sebagian|sisanya|sisa pembayaran|sisa tagihan|sisa harga|kekurangannya|kekurangan pembayaran|selebihnya|belum lunas|belum dilunasi|dibayar separuh|bayar separuh|setengahnya)\b/;
+const RE_KUAT=/\b(membeli|beli|belanja|memesan|pesan|menyewa|sewa|servis|service|jasa|menjual|jual|terjual|dijual|honor|proyek|order|tagihan|memborong)\b/;
+const RE_JUAL=/\b(menjual|terjual|dijual|jual|pelanggan|pembeli|klien|customer|honor|upah|dibayar oleh|membayar ke saya|bayar ke saya|membayar saya)\b/;
+function sebagianBaca(teks,base){const t=String(teks||'').trim();if(!t||/\(kode T-\d{6}-\d{3}\)/.test(t))return null;
+ const low=t.toLowerCase();if(!RE_SEB.test(low))return null;
+ const cic=/\b(cicil|cicilan|angsur|angsuran|tenor)\b/.test(low),dpAda=/\bdp\b|uang muka|panjar/.test(low);
+ if(cic&&!dpAda)return null;
+ if(LOANW.test(low)&&!RE_KUAT.test(low))return null;       // pelunasan sebagian utang/piutang -> modul HUTANG
+ if(/\b(menabung|tabungan|nabung)\b/.test(low))return null;
+ const nom=nominal(t).filter(n=>!n.kecil),R={teks:t,arah:RE_JUAL.test(low)&&!/\b(membeli|beli|belanja)\b/.test(low)?'jual':'beli',total:0,bayar:0,sisa:0,pihak:'',jt:'',cicilan:cic,tanya:[]};
+ const rl=nom.map((n,k)=>{const prevEnd=k?nom[k-1].j:0,pre=low.slice(Math.max(prevEnd,n.i-34),n.i),post=low.slice(n.j,n.j+22);let r='';
+  if(/\b(sisa|sisanya|kekurangan|kekurangannya|selebihnya|kurangnya)\W*(\w+\W+)?$/.test(pre)||/^\W*(masih kurang|belum dibayar|belum lunas)/.test(post))r='sisa';
+  else if(/\b(dp|uang muka|panjar)\W+(\w+\W+){0,2}$/.test(pre)||/\b(dibayar|dibayarkan|bayar|membayar|cash)\W*(dulu\W+|sebesar\W+|senilai\W+|rp\W+)*$/.test(pre)||/^\W*(sebagai dp|untuk dp|dulu|di muka|dimuka|sebagai uang muka)/.test(post))r='bayar';
+  else if(/\b(harga|seharga|senilai|total|totalnya|jumlah)\W*(\w+\W+)?$/.test(pre))r='total';
+  return{v:n.v,r}});
+ if(rl.length==1&&!rl[0].r&&/sebagian|dulu|di muka|dimuka|\bdp\b|uang muka|panjar/.test(low))rl[0].r='bayar';
+ rl.forEach(o=>{if(o.r=='sisa'&&!R.sisa)R.sisa=o.v;else if(o.r=='bayar'&&!R.bayar)R.bayar=o.v;else if(o.r=='total'&&!R.total)R.total=o.v});
+ const lain=rl.filter(o=>!o.r);if(!R.total&&lain.length&&!(R.bayar&&R.sisa))R.total=lain[0].v;
+ if(!R.total&&R.bayar&&R.sisa)R.total=R.bayar+R.sisa;
+ if(R.total&&R.bayar&&!R.sisa)R.sisa=R.total-R.bayar;
+ if(R.total&&R.sisa&&!R.bayar)R.bayar=R.total-R.sisa;
+ if(!R.total)R.tanya.push('Berapa harga penuh (total) transaksi ini?');
+ else if(!R.bayar&&!R.sisa)R.tanya.push('Harga penuh '+rpf(R.total)+'. Berapa yang dibayar sekarang (DP) dan berapa sisanya?');
+ else if(R.bayar<=0||R.sisa<=0||R.bayar+R.sisa!=R.total)R.tanya.push('Angka tidak konsisten: harga '+rpf(R.total)+', dibayar '+rpf(R.bayar)+', sisa '+rpf(R.sisa)+'. Mana yang benar?');
+ AKUNX=new Set();Object.values(K_().nama||{}).forEach(n=>String(n).toLowerCase().split(/\s+/).forEach(w=>w&&AKUNX.add(w)));
+ let s='',p=0;nom.forEach(n=>{s+=t.slice(p,n.i)+' #N ';p=n.j});s+=t.slice(p);
+ const pp=prep(token(s),new Set(['di','ke','kepada','pada','dari','sama','ama','oleh']),0);if(pp&&pp.nama)R.pihak=pp.nama;
+ R.jt=tglJanji(t,base);return R}
+function teksSebagian(sb,beli){return 'SEBAGIAN='+(sb.arah=='jual'?'JUAL':'BELI')+'; harga='+sb.total+'; dibayar='+sb.bayar+'; sisa='+sb.sisa+(sb.pihak?'; pihak='+sb.pihak:'; pihak=ambil dari catatan (tanyakan bila tidak ada)')+(sb.jt?'; jatuh_tempo='+sb.jt:'')+(sb.cicilan?'; sisa berupa CICILAN (baris sisa D 1-200, K 2-120 dengan kolom cicilan)':'; baris 2 = sisa ('+(sb.arah=='jual'?'D 1-130':'K 2-110')+')')}
+
+/* ---------- triase lokal: jenis khusus yang MUNGKIN berlaku (dugaan aplikasi; AI yang memutuskan) ---------- */
+function triase(x){const t=String(x.teks||''),low=t.toLowerCase(),k=[];
+ if(/\(kode T-\d{6}-\d{3}\)/.test(t))return['CICILAN'];
+ const sb=sebagianBaca(t,x.tgl),hp=sb?null:analisisHP(t,{known:[]});
+ if(sb)k.push('SEBAGIAN');
+ if(hp)k.push('HUTANG');
+ let cic=/\b(cicilan|angsuran|tenor)\b/.test(low)||(/\bcicil\b/.test(low)&&/\d+\s*(bulan|bln|x|kali)\b/.test(low));
+ if(hp&&!/\b(tenor|cicilan)\b/.test(low))cic=false;
+ if(cic)k.push('CICILAN');
+ if(/\b(menabung|tabungan|nabung)\b/.test(low))k.push('TABUNGAN');
+ return[...new Set(k)]}
+
+/* ---------- pemeriksa silang umum: nominal di CSV harus berasal dari catatan ---------- */
+function cekUmum(x,rows){const E=[],U=[],t=String(x.teks||'');
+ if(/\(kode T-\d{6}-\d{3}\)/.test(t))return{E,U};
+ if(rows.some(r=>(r.mata_uang||'IDR')!='IDR'))return{E,U};
+ const nom=[...new Set(nominal(t).filter(n=>!n.kecil).map(n=>n.v))],js=rows.map(r=>+r.jumlah).filter(v=>v>0);
+ if(nom.length&&js.length){const ok=new Set(nom);nom.forEach((a,i)=>nom.forEach((b,j)=>{if(j>i){ok.add(a+b);ok.add(Math.abs(a-b))}}));ok.add(nom.reduce((s,v)=>s+v,0));
+  const totJ=js.reduce((s,v)=>s+v,0);
+  if(!js.some(v=>ok.has(v))&&!ok.has(totJ)){
+   const soft=/(\d+\s*(x|buah|pcs|biji|porsi|bungkus|bks|kg|gram|liter|botol|lusin|pak|orang|lembar|kali|hari|malam|bulan)\b|@|\bper\b|\beach\b|masing|%|persen|diskon|potongan|dipotong|cashback|pajak|ppn|ongkir|service charge)/i.test(t);
+   const m='nominal di CSV ('+js.map(rpf).join(' + ')+') tidak ada di catatan (catatan memuat '+nom.slice(0,4).map(rpf).join(', ')+')';
+   (soft?U:E).push(soft?m+'; periksa hitungannya':m)}}
+ const ac=akunTerdeteksi(t.toLowerCase());
+ if(ac.length&&!rows.some(r=>ac.some(a=>a[0]==r.akun_debit||a[0]==r.akun_kredit)))U.push('Akun di CSV berbeda dari yang disebut catatan ('+ac.map(a=>a[0]).join('/')+')');
+ return{E,U}}
+/* validasi SEBAGIAN: bila aplikasi membaca catatan sebagai beli/jual sebagian, CSV harus memuat baris sisa */
+function cekSebagian(x,rows){const sb=sebagianBaca(x.teks,x.tgl),E=[];if(!sb||sb.tanya.length||sb.cicilan)return E;
+ const pre=x.id+': ',js=rows.map(r=>+r.jumlah||0),tot=js.reduce((s,v)=>s+v,0);
+ const rs=rows.filter(r=>sb.arah=='jual'?(r.akun_debit=='1-130'):(r.akun_kredit=='2-110'));
+ if(!rs.length)E.push(pre+'catatan dibaca sebagai pembayaran SEBAGIAN (harga '+rpf(sb.total)+', dibayar '+rpf(sb.bayar)+', sisa '+rpf(sb.sisa)+'), tetapi CSV tidak memuat baris sisa ('+(sb.arah=='jual'?'D 1-130':'K 2-110')+', pihak wajib).');
+ else{if(!rs.some(r=>+r.jumlah==sb.sisa))E.push(pre+'baris sisa harus Rp'+sb.sisa.toLocaleString('id-ID')+' (terbaca: '+rs.map(r=>rpf(+r.jumlah)).join(', ')+').');
+  if(Math.abs(tot-sb.total)>1)E.push(pre+'jumlah semua baris ('+rpf(tot)+') harus sama dengan harga penuh '+rpf(sb.total)+'.')}
+ return E}
+
 /* ---------- pra-periksa informasi kurang ---------- */
 const CUR='usd|sgd|eur|jpy|myr|aud|gbp|cny|sar|krw|thb|hkd|chf|inr';
 function periksaCatatan(x,ctx){ctx=ctx||{};const t=String(x.teks||''),low=t.toLowerCase(),tanya=[],asumsi=[];
- const hp=analisisHP(t,{jenis:x.jenis,known:ctx.known,S:ctx.S});
+ const hp=analisisHP(t,{jenis:x.jenis,known:ctx.known,S:ctx.S}),sb=sebagianBaca(t,x.tgl);
+ if(sb)sb.tanya.forEach(q=>tanya.push(q));
  if(hp){hp.tanya.forEach(q=>tanya.push(q));hp.asumsi.forEach(q=>asumsi.push(q))}
  else{
   const nom=nominal(t),va=low.match(new RegExp('(\\d[\\d.,]*)\\s*('+CUR+')\\b'));
@@ -245,11 +337,15 @@ function periksaCatatan(x,ctx){ctx=ctx||{};const t=String(x.teks||''),low=t.toLo
    if(!tj.some(n=>low.includes(n.toLowerCase())))tanya.push('Tujuan tabungan yang mana? '+(tj.length?'Tersedia: '+tj.join(', ')+'.':'Belum ada tujuan; buat dulu di tab Tabungan.'))}
   if(/(memindahkan|pindah saldo|mentransfer)/.test(low)&&akunTerdeteksi(low).length<2)tanya.push('Dari akun mana ke akun mana (kas, bank, e-wallet)?');
  }
- return{hp,tanya:[...new Set(tanya)],asumsi:[...new Set(asumsi)]}}
+ return{hp,sb,tanya:[...new Set(tanya)],asumsi:[...new Set(asumsi)]}}
+const ATURAN_JENIS={HUTANG:14,CICILAN:15,TABUNGAN:16,SEBAGIAN:17,LAIN:18};
 function petunjukCatatan(x,ctx){const p=periksaCatatan(x,ctx),a=p.hp,keluar=[];
  const pel=p.tanya.filter(q=>/^Pelunasan/.test(q)),lain=p.tanya.filter(q=>!/^Pelunasan/.test(q));
+ // dugaan jenis (triase lokal); AI boleh mengoreksi. Menunjuk nomor aturan di instruksi.
+ const kh=triase(x);if(kh.length)keluar.push('KEMUNGKINAN JENIS='+kh.join('+')+' (aturan '+kh.map(k=>ATURAN_JENIS[k]||18).join(', ')+')');
  // "Pelunasan melebihi sisa" hanya info: sisa di aplikasi bisa Rp0 karena pinjaman awalnya belum diimpor. Validasi sisa dilakukan saat impor.
- if(a&&a.jenis&&!a.tanya.filter(q=>!/^Pelunasan/.test(q)).length){keluar.push('ARAH='+a.label+'; Debit '+(a.debit||'akun penerima')+(a.akunEks||!a.akun?'':' (akun tidak disebut=kas 1-100)')+', Kredit '+a.kredit+'; pihak='+a.pihak+'; jumlah='+a.jumlah)}
+ if(p.sb&&!p.sb.tanya.length)keluar.push(teksSebagian(p.sb));
+ else if(a&&a.jenis&&!a.tanya.filter(q=>!/^Pelunasan/.test(q)).length){keluar.push('ARAH='+a.label+'; Debit '+(a.debit||'akun penerima')+(a.akunEks||!a.akun?'':' (akun tidak disebut=kas 1-100)')+', Kredit '+a.kredit+'; pihak='+a.pihak+'; jumlah='+a.jumlah+(/^(U|P|BK)$/.test(a.jenis)&&tglJanji(x.teks,x.tgl)?'; jatuh_tempo='+tglJanji(x.teks,x.tgl):''))}
  else if(a&&a.jenis){keluar.push('ARAH MUNGKIN '+a.label+' pihak='+(a.pihak||'?'))}
  if(pel.length)keluar.push('INFO APLIKASI: sisa tercatat saat ini belum mencukupi (pinjaman awal mungkin belum diimpor). Tetap proses sesuai catatan; sisa diperiksa saat impor');
  if(lain.length)keluar.push('BELUM JELAS/KURANG: '+lain.join(' | '));
@@ -320,6 +416,44 @@ const UJI=[
 ['Meminjam 20k','U','',20000],['meminjamkan 20k','P','',20000],['x meminjam dari y 30k',null],['Hutang Budi 30k',null],['Piutang Budi 30k',null],
 ['Membeli bakso seharga Rp12.000, dibayar dengan QRIS dari bank 1.',null],['Meminjam buku dari Budi',null]
 ];
+
+/* kalimat uji pembayaran sebagian: [kalimat, arah, harga, dibayar, sisa, pihak] (arah null = bukan sebagian) */
+const UJI_SEB=[
+['Membeli sofa Rp2.400.000 di Toko Jaya, DP Rp600.000 dari bank 1, sisanya dibayar 15 Desember.','beli',2400000,600000,1800000,'Toko Jaya'],
+['Membeli laptop Rp9.000.000, bayar dulu Rp3.000.000, sisanya nanti.','beli',9000000,3000000,6000000],
+['Beli kulkas 4,5jt, DP 1,5jt, sisanya bulan depan ke Toko Elektro Maju','beli',4500000,1500000,3000000,'Toko Elektro Maju'],
+['Bayar DP kontrakan Rp2.000.000 dari bank 1, sisa Rp3.000.000 akhir bulan, ke Pak Hadi','beli',5000000,2000000,3000000,'Pak Hadi'],
+['Membeli kasur Rp1.800.000, dibayar sebagian Rp500.000 tunai, sisa Rp1.300.000 belum dibayar.','beli',1800000,500000,1300000],
+['Membayar servis AC Rp500.000, dibayar Rp200.000 dulu, sisanya besok, ke Bengkel Sinar.','beli',500000,200000,300000,'Bengkel Sinar'],
+['Menjual sepeda Rp1.500.000 ke Rudi, dibayar Rp500.000 dulu, sisanya bulan depan.','jual',1500000,500000,1000000,'Rudi'],
+['Membeli sofa Rp2.400.000, DP Rp600.000.','beli',2400000,600000,1800000],
+['Membeli motor Rp20.000.000 DP Rp5.000.000 cicilan 12 bulan Rp1.400.000 per bulan.','beli',20000000,5000000,15000000],
+['Membayar sebagian utang ke Budi Rp500.000, dibayar dari bank 1.',null],
+['Membayar utang ke Budi Rp400.000 dari kas, sisanya bulan depan.',null],
+['Membeli bakso seharga Rp12.000, dibayar dengan QRIS dari bank 1.',null],
+['Membeli bakso 12k ngutang ke x',null],
+['Membayar cicilan ponsel ke-2 (kode T-261101-001) sebesar Rp300.000.',null]];
+/* [kalimat, tanggal dasar, jatuh tempo yang diharapkan] */
+const UJI_JT=[
+['Membeli sofa Rp2.400.000, DP Rp600.000, sisanya dibayar 15 Desember.','2026-11-30','2026-12-15'],
+['Sisanya bulan depan.','2026-11-30','2026-12-30'],
+['Sisanya minggu depan.','2026-11-30','2026-12-07'],
+['Jatuh tempo tanggal 5, sisa Rp100.000','2026-11-30','2026-12-05'],
+['Bayar sisanya 2 minggu lagi','2026-11-30','2026-12-14'],
+['Sisa dibayar akhir bulan','2026-11-10','2026-11-30'],
+['Membeli bakso Rp12.000 tunai.','2026-11-30',''],
+['Dibayar 3 januari 2027, sisanya Rp1.000','2026-11-30','2027-01-03']];
+/* [kalimat, jenis khusus yang diharapkan (urut abjad, gabung +)] */
+const UJI_TRI=[
+['Meminjam uang Rp1.000.000 dari Budi, diterima di bank 1.','HUTANG'],
+['Membeli ponsel Rp3.000.000 dengan cicilan 12 bulan, Rp300.000 per bulan.','CICILAN'],
+['Menabung Rp500.000 untuk Dana Darurat dari bank 1.','TABUNGAN'],
+['Membeli sofa Rp2.400.000, DP Rp600.000, sisanya bulan depan.','SEBAGIAN'],
+['Membeli motor Rp20.000.000 DP Rp5.000.000 cicilan 12 bulan.','CICILAN+SEBAGIAN'],
+['Membeli bakso Rp12.000, QRIS.',''],
+['Memindahkan Rp500.000 dari kas ke bank.',''],
+['Mencicil utang ke Budi 200rb','HUTANG'],
+['Membayar sebagian utang ke Budi Rp500.000.','HUTANG']];
 G.analisisHP=analisisHP;G.periksaCatatan=periksaCatatan;G.petunjukCatatan=petunjukCatatan;G.hpCek=hpCek;G.panelSim=panelSim;G.ujiKalimat=ujiKalimat;G.UJI=UJI;
-G.nominalCatatan=nominal;G.labelHP=LABEL;G.balikHP=FLIP;G.cocokPihak=cocokPihak;
+G.nominalCatatan=nominal;G.sebagianBaca=sebagianBaca;G.tglJanji=tglJanji;G.triase=triase;G.cekUmum=cekUmum;G.cekSebagian=cekSebagian;G.UJI_SEB=UJI_SEB;G.UJI_JT=UJI_JT;G.UJI_TRI=UJI_TRI;G.labelHP=LABEL;G.balikHP=FLIP;G.cocokPihak=cocokPihak;
 })(globalThis);
