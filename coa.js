@@ -2,6 +2,7 @@
 // Ubah di sini -> prompt ekspor & validasi impor ikut berubah. Nama bank/e-wallet diberi pengguna (K.nama), bukan di sini.
 const COA=[
 ["1-100","Kas Tunai","Aset"],
+["1-105","Kas Valas","Aset"],
 ["1-110","Bank 1","Aset"],
 ["1-111","Bank 2","Aset"],
 ["1-112","Bank 3","Aset"],
@@ -151,7 +152,7 @@ function tebakBeban(teks){const t=_norm(teks);let best=0,kw='',ak=[];
    Bahasa pola, format kolom, dan validasi lain dijaga APLIKASI (rapikan + validBaris + pemeriksa silang), bukan oleh panjang instruksi. */
 const FN='```';
 const csvRow=o=>KOLOM.map(k=>o[k]==null?'':String(o[k])).join(',');
-const cx=o=>csvRow(Object.assign({tanggal:'2026-11-29',mata_uang:'IDR'},o));
+const cx=o=>csvRow(Object.assign({tanggal:'2099-01-01',mata_uang:'IDR'},o));
 
 /* ===== Prompt 1: INSTRUKSI (dikirim sekali di awal chat AI; tanpa data catatan) ===== */
 const P_PERAN=()=>`# CATAT OY! — INSTRUKSI
@@ -165,14 +166,14 @@ const R_FORMAT=()=>`## FORMAT CSV
 Header persis: ${KOLOM.join(',')}
 Tepat ${KOLOM.length} kolom; kolom yang tidak berlaku DIKOSONGKAN (bukan 0 / "-"); teks berkoma dibungkus kutip ganda.`;
 
-const R_ATURAN=()=>`## ATURAN (19)
+const R_ATURAN=()=>`## ATURAN (21)
 1. Salin id_input dan tanggal PERSIS dari DATA. Satu catatan boleh >1 baris (id_input sama); satu baris = satu debit + satu kredit.
 2. akun_debit / akun_kredit HANYA kode dari DAFTAR AKUN (nama bank/e-wallet buatan pengguna sudah tertulis di sana). Dilarang membuat akun baru. Kategori tidak jelas: 5-900 dan akhiri keterangan dengan " ?".
 3. jumlah: bilangan bulat rupiah (12rb / 12k = 12000; 1,5jt = 1500000).
 4. keterangan: ringkas, maks 40 karakter, diawali kata kerja baku (Beli, Bayar, Terima, Transfer, Tarik, Setor, Pinjam, Pinjamkan, Kembalikan, Biaya). Samakan dengan DAFTAR KETERANGAN bila sama.
 5. Pola jurnal: pengeluaran = D Beban, K akun bayar. Pendapatan = D akun terima, K 4-xxx. Belanja kartu kredit/paylater = D Beban, K 2-100; bayar tagihannya = D 2-100, K akun bayar. Barang tahan lama (HP, laptop, motor, perabot) >= Rp2.000.000 = D 1-200.
-6. Pindah saldo antar akun Aset (kas, bank, e-wallet, tarik/setor tunai, top up): D tujuan, K asal; biaya admin = baris lain (id sama): D 5-190, K akun yang dipotong.
-7. Valas: isi mata_uang (3 huruf), jumlah_asing, kurs (HANYA dari catatan, jangan menebak; tanpa kurs = PERTANYAAN). jumlah = round(jumlah_asing x kurs). Rupiah: mata_uang IDR, jumlah_asing dan kurs kosong.
+6. Pindah saldo antar akun Aset (kas, bank, e-wallet, tarik/setor tunai, top up): D tujuan, K asal; biaya admin = baris lain (id sama): D 5-190, K akun yang dipotong. Tarik tunai / top up DARI kartu kredit atau paylater: D akun Aset tujuan, K 2-100 (keterangan boleh diawali Tarik/Top Up); biayanya D 5-190, K 2-100.
+7. Valas: isi mata_uang (3 huruf), jumlah_asing, kurs (HANYA dari catatan, jangan menebak; tanpa kurs = PERTANYAAN). jumlah = round(jumlah_asing x kurs). Rupiah: mata_uang IDR, jumlah_asing dan kurs kosong. Valas TUNAI (uang asing yang disimpan): lihat aturan 19.
 8. Akun bayar: tunai/cash/kas = 1-100; kartu kredit/paylater = 2-100; QRIS/debit/transfer tanpa nama = 1-110; dompet digital tanpa nama = 1-120; tidak disebut = 1-100.
 9. Baris Beban: item WAJIB (nama barang/jasa, tunggal, maks 30 karakter). Kolom subkategori KOSONGKAN (aplikasi mengisi). Baris non-Beban: item kosong.
 10. Kolom tambahan, isi HANYA bila catatan menyebutnya (jangan mengarang), pada baris utama saja: merek (merek/produk spesifik, mis. Indomie Goreng, Pertamax, Samsung A55; jangan mengulang item), tempat (toko/merchant/lokasi), kegiatan (acara/tujuan transaksi), catatan_lain (info lain tanpa kolom, satu kalimat pendek).
@@ -195,7 +196,7 @@ g. Akun tidak disebut = 1-100. Arah, pihak, atau nominal tidak pasti: JANGAN men
 a. BUKA cicilan baru: satu baris D 1-200 (atau akun Beban bila bukan barang tahan lama), K 2-120, jumlah = harga/pokok. HANYA baris ini yang mengisi cicilan_tenor (bulan), cicilan_per_bulan (rupiah), cicilan_jatuh_tempo (YYYY-MM-DD, tagihan pertama; tahun terdekat ke depan dari tanggal catatan) dan cicilan_akun_bayar (kode akun pembayar: Aset kas/bank/e-wallet, atau 2-100 bila dibayar kartu kredit).
 b. Cicilan yang SUDAH berjalan: D 3-100, K 2-120, jumlah = sisa pokok, tenor = sisa bulan, jatuh tempo = tagihan berikutnya.
 c. Dengan DP / uang muka: baris 1 = DP (D 1-200, K akun bayar); baris 2 = sisa pokok (D 1-200, K 2-120) dengan kolom cicilan. Total dua baris = harga.
-d. BAYAR cicilan: hanya bila catatan berbunyi "Membayar cicilan <nama> ke-N (kode T-...) sebesar Rp...": satu baris D 2-120, K akun bayar, jumlah = pokok (bila dirinci pokok + bunga, pakai pokoknya), keterangan "Bayar Cicilan <nama ringkas>", SEMUA kolom cicilan KOSONG, kode tidak masuk keterangan. Bila ada bunga: baris kedua (id sama) D 5-195, K akun bayar, item Bunga Cicilan. Jangan membuat baris pembukaan baru untuk catatan pembayaran.
+d. BAYAR cicilan: catatan berbunyi \"Membayar cicilan <nama> ke-N (kode T-...) sebesar Rp...\" ATAU \"Membayar cicilan <nama> Rp... dari <akun>\" (tanpa kode, tanpa tenor/jatuh tempo: SAH, jangan tanyakan tenor, per bulan, atau jatuh tempo; aplikasi mencocokkan nama cicilan dan nominal sendiri). Hasil: satu baris D 2-120, K akun bayar (kartu kredit = 2-100), jumlah = pokok (bila dirinci pokok + bunga, pakai pokoknya), keterangan \"Bayar Cicilan <nama ringkas>\", SEMUA kolom cicilan KOSONG, kode tidak masuk keterangan. Bila ada bunga: baris kedua (id sama) D 5-195, K akun bayar, item Bunga Cicilan. Jangan membuat baris pembukaan baru untuk catatan pembayaran. "Membeli ... dengan cicilan" = BUKA cicilan (butir a), bukan pembayaran.
 e. Tenor, cicilan per bulan, atau jatuh tempo tidak tertulis: jangan menebak, tulis di PERTANYAAN.
 
 16. TABUNGAN (akun 1-140)
@@ -212,41 +213,69 @@ Bila DP + cicilan: ikuti butir c aturan 15.
 18. LAIN-LAIN (tidak ada aturan khusus di atas)
 Pakai pola jurnal wajar dari akun di DAFTAR AKUN (dilarang akun baru). Panduan: refund / pengembalian belanja = D akun terima, K akun Beban asal; cashback atau bonus = K 4-120; patungan / split bill = bagian pengguna sebagai Beban, bagian teman yang ditalangi sebagai piutang (D 1-130, pihak teman); pajak atau ongkir = bagian dari harga barang. Tulis "RAGU: alasan" di catatan_lain bila kurang yakin. Informasi penting hilang = PERTANYAAN.
 
-19. Instruksi ini berlaku untuk SETIAP pesan "# DATA" berikutnya di chat ini; kerjakan tiap pesan DATA sendiri-sendiri dan jangan mencampur id_input antarpesan. Jumlah id_input pada balasan (CSV + PERTANYAAN) harus sama dengan jumlah catatan yang disebut di judul DATA. Bila pesan DATA datang tetapi instruksi ini tidak ada di chat (chat baru), jangan menebak aturan: minta pengguna mengirim INSTRUKSI dulu.`;
+19. VALAS TUNAI (akun 1-105 Kas Valas; uang asing yang disimpan tunai)
+Semua baris yang memakai 1-105 WAJIB mengisi mata_uang (bukan IDR), jumlah_asing, dan kurs dari catatan; jumlah = round(jumlah_asing x kurs).
+a. TUKAR rupiah ke valas tunai: D 1-105, K akun sumber (kas/bank/e-wallet), jumlah = rupiah yang dibayarkan.
+b. BELANJA / bayar dengan valas tunai: D akun Beban (item wajib) atau akun lain yang sesuai, K 1-105, jumlah = jumlah_asing x kurs yang disebut catatan. Valas yang dibayar kartu kredit atau transfer TIDAK memakai 1-105.
+c. JUAL / tukar valas tunai ke rupiah: D akun terima, K 1-105, jumlah = rupiah yang diterima (jumlah_asing x kurs jual). Jangan menghitung selisih kurs sendiri: aplikasi menghitung nilai buku (kurs rata-rata) dan mencatat laba/rugi selisih kurs otomatis.
+d. Sisa valas yang belum jelas: biarkan di 1-105, jangan bertanya. Valas tunai tidak pernah dikreditkan ke 1-100.
+
+20. ARISAN (iuran dan giliran)
+Pihak = "Arisan <nama>" (maks 20 karakter, mis. Arisan Dewi); ejaan mengikuti DAFTAR PIHAK.
+a. IURAN: D 1-130, K akun bayar, pihak Arisan <nama>, keterangan "Setor Iuran Arisan <nama>" (iuran dicatat sebagai piutang arisan sampai giliran diterima). Bukan Beban.
+b. GILIRAN diterima (\"mendapat giliran / menang arisan Rp...\"): DUA baris (id sama; jumlah keduanya = total diterima). Baris 1 = pelunasan piutang arisan: D akun terima, K 1-130, pihak Arisan <nama>, jumlah = SISA PIUTANG ARISAN pihak itu (jumlah semua iuran yang sudah disetor, tertulis di petunjuk aplikasi ARISAN; bila total diterima lebih kecil, pakai total). Baris 2 = selisih: D akun terima, K 4-120, jumlah = total - baris 1, keterangan \"Terima Selisih Arisan <nama>\" (pendapatan lain, mis. iuran anggota lain). Sisa piutang tidak diketahui = tulis di PERTANYAAN, jangan menebak.
+
+21. Instruksi ini berlaku untuk SETIAP pesan "# DATA" berikutnya di chat ini; kerjakan tiap pesan DATA sendiri-sendiri dan jangan mencampur id_input antarpesan. Jumlah id_input pada balasan (CSV + PERTANYAAN) harus sama dengan jumlah catatan yang disebut di judul DATA. Bila pesan DATA datang tetapi instruksi ini tidak ada di chat (chat baru), jangan menebak aturan: minta pengguna mengirim INSTRUKSI dulu.`;
 
 const daftarAkun=nama=>{const nmA=a=>nama[a[0]]?`${a[1]} (${nama[a[0]]})`:a[1];
  return ['Aset','Liabilitas','Ekuitas','Pendapatan','Beban'].map(t=>t.toUpperCase()+': '+COA.filter(a=>a[2]==t).map(a=>a[0]+' '+nmA(a).replace(/^Beban /,'')).join('; ')).join('\n')};
 const lst=(t,a,kosong)=>`## ${t}\n${a&&a.length?a.join(', '):kosong||'(belum ada)'}`;
 
-const P_CONTOH=()=>`## CONTOH
+const P_CONTOH=()=>`## CONTOH (id dan tanggal contoh; JANGAN ikut dikeluarkan di balasan)
 DATA:
-T-261129-001|2026-11-29|Membeli 2 bungkus Indomie goreng Rp7.000 di Indomaret, bayar QRIS dari bank.
-T-261129-002|2026-11-29|Memindahkan Rp500.000 dari kas ke bank, biaya admin Rp2.500 dari kas.
-T-261129-003|2026-11-29|Membeli domain 15 USD dengan kurs 16200, dibayar kartu kredit.
-T-261129-004|2026-11-29|Meminjam uang Rp1.000.000 dari Budi, diterima di bank 1.|KEMUNGKINAN JENIS=HUTANG (aturan 14)
-T-261129-005|2026-11-29|Membeli sofa Rp2.400.000 di Toko Jaya, DP Rp600.000 dari bank 1, sisanya dibayar 15 Desember.|KEMUNGKINAN JENIS=SEBAGIAN (aturan 17)
-T-261129-006|2026-11-29|Membeli ponsel Rp3.000.000 dengan cicilan 12 bulan.|KEMUNGKINAN JENIS=CICILAN (aturan 15). BELUM JELAS/KURANG: Berapa cicilan per bulan?
-T-261129-007|2026-11-29|Membeli ponsel Rp3.000.000 cicilan 12 bulan, Rp300.000 per bulan, jatuh tempo pertama 5 Desember, dari bank 1.|KEMUNGKINAN JENIS=CICILAN (aturan 15)
-T-261129-008|2026-11-29|Menabung Rp500.000 untuk Dana Darurat dari bank 1.|KEMUNGKINAN JENIS=TABUNGAN (aturan 16)
-T-261129-009|2026-11-29|Budi mengembalikan 30k cash.|KEMUNGKINAN JENIS=HUTANG (aturan 14)
-T-261129-010|2026-11-29|Refund pesanan sepatu Rp250.000 masuk ke bank 1.
+T-990101-001|2099-01-01|Membeli 2 bungkus Indomie goreng Rp7.000 di Indomaret, bayar QRIS dari bank.
+T-990101-002|2099-01-01|Memindahkan Rp500.000 dari kas ke bank, biaya admin Rp2.500 dari kas.
+T-990101-003|2099-01-01|Membeli domain 15 USD dengan kurs 16200, dibayar kartu kredit.
+T-990101-004|2099-01-01|Meminjam uang Rp1.000.000 dari Budi, diterima di bank 1.|KEMUNGKINAN JENIS=HUTANG (aturan 14)
+T-990101-005|2099-01-01|Membeli sofa Rp2.400.000 di Toko Jaya, DP Rp600.000 dari bank 1, sisanya dibayar 15 Desember.|KEMUNGKINAN JENIS=SEBAGIAN (aturan 17)
+T-990101-006|2099-01-01|Membeli ponsel Rp3.000.000 dengan cicilan 12 bulan.|KEMUNGKINAN JENIS=CICILAN (aturan 15). BELUM JELAS/KURANG: Berapa cicilan per bulan?
+T-990101-007|2099-01-01|Membeli ponsel Rp3.000.000 cicilan 12 bulan, Rp300.000 per bulan, jatuh tempo pertama 5 Desember, dari bank 1.|KEMUNGKINAN JENIS=CICILAN (aturan 15)
+T-990101-008|2099-01-01|Menabung Rp500.000 untuk Dana Darurat dari bank 1.|KEMUNGKINAN JENIS=TABUNGAN (aturan 16)
+T-990101-009|2099-01-01|Budi mengembalikan 30k cash.|KEMUNGKINAN JENIS=HUTANG (aturan 14)
+T-990101-010|2099-01-01|Refund pesanan sepatu Rp250.000 masuk ke bank 1.
+T-990101-011|2099-01-01|Membayar cicilan ponsel Rp300.000 dari bank 1.|KEMUNGKINAN JENIS=CICILAN (aturan 15)
+T-990101-012|2099-01-01|Menukar Rp2.460.000 dari bank 1 menjadi 200 SGD dengan kurs 12300, valas disimpan tunai.|KEMUNGKINAN JENIS=VALAS (aturan 19)
+T-990101-013|2099-01-01|Membeli oleh-oleh 60 SGD dengan kurs 12400, dibayar dengan valas tunai.|KEMUNGKINAN JENIS=VALAS (aturan 19)
+T-990101-014|2099-01-01|Menjual sisa valas 100 SGD dengan kurs 12500, hasil Rp1.250.000 masuk ke bank 1.|KEMUNGKINAN JENIS=VALAS (aturan 19)
+T-990101-015|2099-01-01|Membayar iuran arisan Dewi Rp300.000, dari e-wallet 1.|KEMUNGKINAN JENIS=ARISAN (aturan 20)
+T-990101-016|2099-01-01|Mendapat giliran arisan Dewi sebesar Rp3.600.000, masuk ke bank 1.|KEMUNGKINAN JENIS=ARISAN (aturan 20). ARISAN: pihak=Arisan Dewi; sisa piutang arisan tercatat=900000
+T-990101-017|2099-01-01|Menarik tunai dari kartu kredit Rp500.000 ke kas, biaya tarik tunai Rp25.000 ditagihkan ke kartu kredit.
 OUTPUT:
 ${FN}csv
 ${KOLOM.join(',')}
-${cx({id_input:'T-261129-001',keterangan:'Beli Indomie Goreng',akun_debit:'5-100',akun_kredit:'1-110',jumlah:7000,item:'Mie Instan',tempat:'Indomaret',merek:'Indomie Goreng'})}
-${cx({id_input:'T-261129-002',keterangan:'Transfer Kas Ke Bank',akun_debit:'1-110',akun_kredit:'1-100',jumlah:500000})}
-${cx({id_input:'T-261129-002',keterangan:'Biaya Admin Transfer',akun_debit:'5-190',akun_kredit:'1-100',jumlah:2500,item:'Biaya Admin'})}
-${cx({id_input:'T-261129-003',keterangan:'Beli Domain',akun_debit:'5-130',akun_kredit:'2-100',jumlah:243000,item:'Domain',mata_uang:'USD',jumlah_asing:15,kurs:16200})}
-${cx({id_input:'T-261129-004',keterangan:'Pinjam Dari Budi',akun_debit:'1-110',akun_kredit:'2-110',jumlah:1000000,pihak:'Budi'})}
-${cx({id_input:'T-261129-005',keterangan:'Beli Sofa Bayar DP',akun_debit:'1-200',akun_kredit:'1-110',jumlah:600000,tempat:'Toko Jaya'})}
-${cx({id_input:'T-261129-005',keterangan:'Beli Sofa Sisa Utang',akun_debit:'1-200',akun_kredit:'2-110',jumlah:1800000,pihak:'Toko Jaya',tempat:'Toko Jaya',jatuh_tempo:'2026-12-15'})}
-${cx({id_input:'T-261129-007',keterangan:'Beli Ponsel Cicilan',akun_debit:'1-200',akun_kredit:'2-120',jumlah:3000000,cicilan_tenor:12,cicilan_per_bulan:300000,cicilan_jatuh_tempo:'2026-12-05',cicilan_akun_bayar:'1-110'})}
-${cx({id_input:'T-261129-008',keterangan:'Setor Tabungan Dana Darurat',akun_debit:'1-140',akun_kredit:'1-110',jumlah:500000,tujuan:'Dana Darurat'})}
-${cx({id_input:'T-261129-009',keterangan:'Budi Kembalikan Piutang',akun_debit:'1-100',akun_kredit:'1-130',jumlah:30000,pihak:'Budi'})}
-${cx({id_input:'T-261129-010',keterangan:'Terima Refund Sepatu',akun_debit:'1-110',akun_kredit:'5-170',jumlah:250000,catatan_lain:'RAGU: kategori refund dianggap Pakaian'})}
+${cx({id_input:'T-990101-001',keterangan:'Beli Indomie Goreng',akun_debit:'5-100',akun_kredit:'1-110',jumlah:7000,item:'Mie Instan',tempat:'Indomaret',merek:'Indomie Goreng'})}
+${cx({id_input:'T-990101-002',keterangan:'Transfer Kas Ke Bank',akun_debit:'1-110',akun_kredit:'1-100',jumlah:500000})}
+${cx({id_input:'T-990101-002',keterangan:'Biaya Admin Transfer',akun_debit:'5-190',akun_kredit:'1-100',jumlah:2500,item:'Biaya Admin'})}
+${cx({id_input:'T-990101-003',keterangan:'Beli Domain',akun_debit:'5-130',akun_kredit:'2-100',jumlah:243000,item:'Domain',mata_uang:'USD',jumlah_asing:15,kurs:16200})}
+${cx({id_input:'T-990101-004',keterangan:'Pinjam Dari Budi',akun_debit:'1-110',akun_kredit:'2-110',jumlah:1000000,pihak:'Budi'})}
+${cx({id_input:'T-990101-005',keterangan:'Beli Sofa Bayar DP',akun_debit:'1-200',akun_kredit:'1-110',jumlah:600000,tempat:'Toko Jaya'})}
+${cx({id_input:'T-990101-005',keterangan:'Beli Sofa Sisa Utang',akun_debit:'1-200',akun_kredit:'2-110',jumlah:1800000,pihak:'Toko Jaya',tempat:'Toko Jaya',jatuh_tempo:'2099-12-15'})}
+${cx({id_input:'T-990101-007',keterangan:'Beli Ponsel Cicilan',akun_debit:'1-200',akun_kredit:'2-120',jumlah:3000000,cicilan_tenor:12,cicilan_per_bulan:300000,cicilan_jatuh_tempo:'2099-12-05',cicilan_akun_bayar:'1-110'})}
+${cx({id_input:'T-990101-008',keterangan:'Setor Tabungan Dana Darurat',akun_debit:'1-140',akun_kredit:'1-110',jumlah:500000,tujuan:'Dana Darurat'})}
+${cx({id_input:'T-990101-009',keterangan:'Budi Kembalikan Piutang',akun_debit:'1-100',akun_kredit:'1-130',jumlah:30000,pihak:'Budi'})}
+${cx({id_input:'T-990101-010',keterangan:'Terima Refund Sepatu',akun_debit:'1-110',akun_kredit:'5-170',jumlah:250000,catatan_lain:'RAGU: kategori refund dianggap Pakaian'})}
+${cx({id_input:'T-990101-011',keterangan:'Bayar Cicilan Ponsel',akun_debit:'2-120',akun_kredit:'1-110',jumlah:300000})}
+${cx({id_input:'T-990101-012',keterangan:'Tukar Rupiah Ke SGD',akun_debit:'1-105',akun_kredit:'1-110',jumlah:2460000,mata_uang:'SGD',jumlah_asing:200,kurs:12300})}
+${cx({id_input:'T-990101-013',keterangan:'Beli Oleh-Oleh',akun_debit:'5-180',akun_kredit:'1-105',jumlah:744000,item:'Oleh-Oleh',mata_uang:'SGD',jumlah_asing:60,kurs:12400})}
+${cx({id_input:'T-990101-014',keterangan:'Jual Valas SGD',akun_debit:'1-110',akun_kredit:'1-105',jumlah:1250000,mata_uang:'SGD',jumlah_asing:100,kurs:12500})}
+${cx({id_input:'T-990101-015',keterangan:'Setor Iuran Arisan Dewi',akun_debit:'1-130',akun_kredit:'1-120',jumlah:300000,pihak:'Arisan Dewi'})}
+${cx({id_input:'T-990101-016',keterangan:'Terima Giliran Arisan Dewi',akun_debit:'1-110',akun_kredit:'1-130',jumlah:900000,pihak:'Arisan Dewi'})}
+${cx({id_input:'T-990101-016',keterangan:'Terima Selisih Arisan Dewi',akun_debit:'1-110',akun_kredit:'4-120',jumlah:2700000})}
+${cx({id_input:'T-990101-017',keterangan:'Tarik Tunai Kartu Kredit',akun_debit:'1-100',akun_kredit:'2-100',jumlah:500000})}
+${cx({id_input:'T-990101-017',keterangan:'Biaya Tarik Tunai',akun_debit:'5-190',akun_kredit:'2-100',jumlah:25000,item:'Biaya Tarik Tunai'})}
 ${FN}
 ## PERTANYAAN
-T-261129-006: Berapa cicilan per bulan dan kapan jatuh tempo pertama?`;
+T-990101-006: Berapa cicilan per bulan dan kapan jatuh tempo pertama?`;
 
 /* bagian-bagian instruksi (urut). o: {nama, ref, refItem, refMerek, refTempat, refPihak, refTujuan, refSaran} */
 function instruksiSec(o){o=o||{};const sec=[...(o.perbaikan?[]:[P_PERAN()]),P_KELUARAN(),R_FORMAT(),R_ATURAN(),'## DAFTAR AKUN (kode nama)\n'+daftarAkun(o.nama||{})];

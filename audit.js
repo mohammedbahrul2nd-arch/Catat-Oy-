@@ -34,7 +34,27 @@ function auditData(K,AK){
   if(k2[isi]!==undefined&&J[k2[isi]].id_input!==j.id_input&&!(K.sahGanda||{})[isi])add('mungkin_ganda','peringatan','Dua catatan identik pada '+j.tanggal+': '+j.keterangan,[j.id_input,J[k2[isi]].id_input],[i]);else if(k2[isi]===undefined)k2[isi]=i});
  // 6. saldo tabungan negatif per tujuan
  const S={};J.forEach((j,i)=>{const t=j.tujuan||'(tanpa tujuan)';if(j.akun_debit==='1-140')S[t]=(S[t]||0)+(+j.jumlah||0);if(j.akun_kredit==='1-140'){S[t]=(S[t]||0)-(+j.jumlah||0);if(S[t]<0)add('tabungan_negatif','kritis','Saldo tabungan "'+t+'" negatif ('+S[t]+') pada '+j.tanggal,[j.id_input],[i])}});
+ // 7. isi jurnal harus cocok dengan teks catatan asal: minimal satu nominal (rupiah / jumlah asing / jumlah-selisih nominal) ada di teks
+ const byId={};J.forEach((j,i)=>{if(sistem(j.id_input))return;(byId[j.id_input]=byId[j.id_input]||[]).push([j,i])});
+ IB.forEach(x=>{const rows=byId[x.id];if(!rows||!x.teks||/\(kode T-/.test(x.teks))return;const N=angkaTeks(x.teks);if(!N.size)return;
+  const ok=new Set(N);const L=[...N];L.forEach((a,i)=>L.forEach((b,k)=>{if(k>i){ok.add(a+b);ok.add(Math.abs(a-b))}}));ok.add(L.reduce((p,v)=>p+v,0));
+  const tot=rows.reduce((p,[j])=>p+(+j.jumlah||0),0);
+  if(!rows.some(([j])=>ok.has(+j.jumlah)||(+j.jumlah_asing>0&&ok.has(+j.jumlah_asing)))&&!ok.has(tot))add('jurnal_tak_cocok_teks','kritis','Jurnal '+x.id+' ("'+rows[0][0].keterangan+'", '+rows.map(([j])=>j.jumlah).join(' + ')+') tidak cocok dengan catatan asal: "'+String(x.teks).slice(0,70)+'"',[x.id],rows.map(r=>r[1]))});
+ // 8. cicilan mirip (jangan-jangan ganda): pokok, tenor, cicilan per bulan sama, dibuka dalam 60 hari
+ const C=K.cicilan||[];C.forEach((a,i)=>C.forEach((b,k)=>{if(k<=i)return;
+  if(+a.pokok==+b.pokok&&+a.tenor==+b.tenor&&+a.cicil==+b.cicil&&Math.abs(Date.parse(String(a.id).length&&(J.find(j=>j.id_input==a.id)||{}).tanggal||0)-Date.parse((J.find(j=>j.id_input==b.id)||{}).tanggal||0))<=60*864e5)
+   add('cicilan_mirip','peringatan','Cicilan "'+a.nama+'" dan "'+b.nama+'" bernilai sama (pokok '+a.pokok+', '+a.tenor+' bulan, '+a.cicil+'/bulan): mungkin satu barang yang tercatat dua kali',[a.id,b.id])}));
+ // 9. kas valas (1-105) per mata uang tidak boleh negatif
+ const V={};J.map((j,i)=>[j,i]).filter(([j])=>j.akun_debit=='1-105'||j.akun_kredit=='1-105').sort((a,b)=>String(a[0].tanggal).localeCompare(String(b[0].tanggal))||a[1]-b[1]).forEach(([j,i])=>{
+  const m=j.mata_uang||'IDR';if(m=='IDR'||!(+j.jumlah_asing>0))return;V[m]=(V[m]||0)+(j.akun_debit=='1-105'?1:-1)*(+j.jumlah_asing);
+  if(V[m]<-1e-9&&!V[m+'!']){V[m+'!']=1;add('valas_negatif','kritis','Kas valas '+m+' negatif ('+V[m]+') pada '+j.tanggal+': ada pemakaian/penjualan valas sebelum penukaran tercatat',[j.id_input],[i])}});
  return T;
 }
+/* semua bilangan yang tampak di teks catatan: 1.200.000 | 1,5jt | 12rb | 12k | 15 | 12300 */
+function angkaTeks(t){const S=new Set(),low=String(t).toLowerCase();
+ for(const m of low.matchAll(/(\d+(?:[.,]\d+)*)\s*(jt|juta|rb|ribu|k)?(?![a-z])/g)){const raw=m[1],suf=m[2]||'';let v;
+  if(/^\d{1,3}([.,]\d{3})+$/.test(raw))v=+raw.replace(/[.,]/g,'');else v=parseFloat(raw.replace(',','.'));
+  if(!isFinite(v))continue;if(suf)v*=/^(jt|juta)$/.test(suf)?1e6:1e3;S.add(Math.round(v*100)/100)}
+ return S}
 function auditRingkas(T){const m={};T.forEach(t=>{m[t.jenis]=(m[t.jenis]||0)+1});return m}
 if(typeof module!=='undefined')module.exports={auditData,auditRingkas};

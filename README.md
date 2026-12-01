@@ -14,7 +14,19 @@ Alur mingguan:
 
 Tab **Atur**: Saldo Awal (sekali per akun), nama Bank (kartu penamaan baru muncul setelah ada akun yang dinamai, lewat tombol Ubah nama akun) 1–5 / E-Wallet 1–3, anggaran, backup. Tombol **Undo** dan **Redo** di header membatalkan/mengulang input terakhir (maks 20).
 
-## Pembaruan (v16) — sedang berjalan
+## Pembaruan (v17)
+Berasal dari tiga saran AI + pemeriksaan backup JSON terhadap data dummy mentah dan CSV hasil AI.
+- **Akun baru 1-105 Kas Valas** (Aset). Aturan prompt 19 (VALAS TUNAI): tukar rupiah → valas = D 1-105; belanja dengan valas tunai = K 1-105; jual valas = D akun terima, K 1-105. Aplikasi (`valasSelisih` di `app.js`) membukukan 1-105 pada **biaya rata-rata** per mata uang: belanja valas dicatat pada nilai buku; penjualan valas menambah baris otomatis **Laba Selisih Kurs (4-120)** atau **Rugi Selisih Kurs (5-198)**. Pemakaian valas melebihi stok ditolak; baris 1-105 tanpa mata uang asing ditolak; edit jurnal valas memakai validasi `lenient`. Likuiditas di Insight ikut menghitung 1-105.
+- **Pembayaran cicilan tanpa kode** (aturan 15d): "Membayar cicilan <nama> Rp... dari bank 1" sah; `periksaCatatan` tidak lagi menanyakan tenor/per bulan/jatuh tempo (`BAYAR_CIC`), petunjuk ke AI "PEMBAYARAN CICILAN tanpa kode". Pencocokan nama + nominal tetap `cicCocok` (v15).
+- **Arisan** (aturan 20): iuran = D 1-130 pihak "Arisan <nama>" (piutang arisan); giliran = dua baris, pelunasan piutang sebesar sisa piutang arisan + selisih ke 4-120. Petunjuk `ARISAN IURAN/GILIRAN` memuat sisa piutang; `arisanCek` menolak CSV yang pelunasannya tidak sama dengan sisa (atau total diterima bila lebih kecil).
+- **Perbaikan penolakan impor** (9 catatan di backup tertahan karena kelemahan aplikasi, bukan salah data): (1) pihak pada baris non-utang/piutang (baris DP penjualan, bunga utang) kini dibuang otomatis oleh `rapikanBaris`, bukan ditolak; `tujuan` pada baris non-tabungan juga; (2) tarik tunai/top up dari kartu kredit (K 2-100 → akun Aset) diizinkan; (3) "menerima ganti uang talangan dari X" dibaca sebagai pelunasan piutang; (4) nama dalam kurung "(Dewi)" menang atas tebakan nama; (5) jenis baru **KOMPENSASI UTANG & PIUTANG** (`OF`: D 2-110, K 1-130, "dikompensasi/saling hapus/impas"); (6) "tanpa uang tunai" tidak lagi terbaca sebagai akun kas.
+- **Contoh prompt** memakai id `T-990101-xxx` bertanggal 2099: contoh lama (T-261129-00x) bertabrakan dengan id catatan asli sehingga baris contoh "domain 15 USD" bisa masuk sebagai jurnal T-261129-003.
+- **Periksa data** (audit) bertambah: `jurnal_tak_cocok_teks` (nominal jurnal tidak ada di catatan asal), `cicilan_mirip` (dua cicilan identik dalam 60 hari), `valas_negatif`.
+- `triase` mengenali VALAS (aturan 19) dan ARISAN (aturan 20). Prompt kini 21 aturan (cara pakai = aturan 21).
+- Tes: `node tests/tes-hutang.js` (75), `node tests/tes-sebagian.js` (37), `node tests/audit.js` (23), `node tests/e2e-v17.js` (butuh `python3 -m http.server 8765`; `NODE_PATH` ke playwright). `sw.js` → `keu-v17`.
+- Fase 1–9 v16 belum dikerjakan. Belum dikerjakan: utang per pinjaman, pecah satu baris jurnal yang sudah diimpor lama ke skema valas (ubah lewat tinjau ulang).
+
+## Pembaruan (v16)
 - **Fase 0 selesai**: `audit.js` (fungsi murni `auditData`) + `tests/audit.js` (15 cek) + tombol **🩺 Periksa data** di Kelola › Data. Memeriksa: akun tak dikenal, debit=kredit, jumlah tak valid, total seimbang, inbox selesai tanpa jurnal, jurnal tanpa inbox, saldo Aset negatif per hari (+ saran saldo awal), `cicilan.paid` vs jurnal berkode, baris ganda, kemungkinan ganda (dua catatan identik sehari; `K.sahGanda` menyimpan jawaban "memang dua"), saldo tabungan negatif per tujuan.
 - **Mode dummy**: panel dummy punya bagian 3 · **Hapus / reset**: 🗑️ Hapus data dummy (kosongkan) dan ♻️ Reset ke contoh (kosongkan lalu isi contoh + saldo awal). Hanya aktif di mode dummy, bisa di-Undo, data asli tidak tersentuh. Tes: `node tests/e2e-dummy.js`.
 - `sw.js` → `keu-v16`. Fase 1–9 belum dikerjakan.
@@ -26,7 +38,7 @@ Tab **Atur**: Saldo Awal (sekali per akun), nama Bank (kartu penamaan baru muncu
 - **Peringatan saldo negatif** (kartu merah di Catat) untuk Kas/Bank/E-Wallet, tanda saldo awal belum diisi.
 - **Tinjau ulang**: "Sub kategori belum cocok" tidak lagi memicu tinjau ulang (diklasifikasi lokal), memutus putaran tinjau tanpa akhir.
 - Catat menampilkan "N menunggu balasan AI" untuk catatan berstatus `diekspor`.
-- Belum dikerjakan: akun kas valas, utang per pinjaman + offset, deteksi duplikat cicilan identik.
+- Belum dikerjakan (v15): akun kas valas, utang per pinjaman + offset, deteksi duplikat cicilan identik → kas valas, offset, dan deteksi cicilan mirip dikerjakan di v17.
 
 ## Pembaruan (v14)
 - **Prompt kembali ke satu alur, dua tombol salin** (kartu Ekspor): **Salin instruksi** (peran, format CSV 22 kolom, 19 aturan, daftar akun, daftar rujukan, contoh; tanpa data catatan; kirim sekali di awal chat AI) dan **Salin catatan keuangan** (kalimat pengantar yang merujuk instruksi di chat yang sama + `# DATA` + baris `id|tanggal|catatan|petunjuk` + `# AKHIR DATA`). Hanya tombol kedua yang menandai catatan `diekspor`. Tiap tombol menampilkan jumlah karakter dan status ✓ Tersalin; bila clipboard gagal, teks ditampilkan lewat `manual()`.

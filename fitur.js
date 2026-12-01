@@ -172,7 +172,7 @@ function simpanEdit(){const j=K.jurnal[edIdx];if(!j)return;
  const v=(id,old)=>$('#'+id)?$('#'+id).value.trim():String(old??''),o={};KOLOM.forEach(c=>o[c]=String(j[c]??''));o.mata_uang=j.mata_uang||'IDR';
  Object.assign(o,{tanggal:v('e_tgl',j.tanggal),keterangan:v('e_ket',j.keterangan),akun_debit:v('e_d',j.akun_debit),akun_kredit:v('e_k',j.akun_kredit),jumlah:v('e_jm',j.jumlah),subkategori:v('e_sub',j.subkategori),item:v('e_item',j.item),merek:v('e_mrk',j.merek),jatuh_tempo:v('e_jt',j.jatuh_tempo),pihak:v('e_pihak',j.pihak),tujuan:v('e_tuj',j.tujuan),tempat:v('e_tmp',j.tempat),kegiatan:v('e_keg',j.kegiatan),catatan_lain:v('e_cat',j.catatan_lain)});
  if(o.mata_uang!='IDR'){o.jumlah_asing=v('e_ja',j.jumlah_asing);o.kurs=v('e_ks',j.kurs)}
- const E=validBaris(o,KOLOM.length,'');if(!tglOK(o.tanggal))E.push('tanggal tidak valid');if(o.subkategori&&!itemOK(o.subkategori))E.push('subkategori: Title Case, maks 30 karakter, tanpa koma');
+ const E=validBaris(o,KOLOM.length,'',true);if(!tglOK(o.tanggal))E.push('tanggal tidak valid');if(o.subkategori&&!itemOK(o.subkategori))E.push('subkategori: Title Case, maks 30 karakter, tanpa koma');
  const r=tipe(o),B=K.jurnal.slice();if(AK[r.akun_debit]&&AK[r.akun_debit][2]=='Beban'){if(r.subkategori!=(j.subkategori||''))r.sk='m';else{r.sk=j.sk||'';if(r.sk!='m')terapSub(r)}}B[edIdx]=r;hpNeg(K.jurnal,B).forEach(e=>E.push(e));
  if(E.length)return info('Tidak disimpan:\n- '+E.join('\n- '));
  snap('Edit jurnal');K.jurnal[edIdx]=r;edIdx=-1;simpan();show();toast('Perubahan disimpan ✓')}
