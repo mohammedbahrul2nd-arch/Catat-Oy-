@@ -14,6 +14,18 @@ Alur mingguan:
 
 Tab **Atur**: Saldo Awal (sekali per akun), nama Bank (kartu penamaan baru muncul setelah ada akun yang dinamai, lewat tombol Ubah nama akun) 1–5 / E-Wallet 1–3, anggaran, backup. Tombol **Undo** dan **Redo** di header membatalkan/mengulang input terakhir (maks 20).
 
+## Pembaruan (v18)
+- **P0** Alasan penolakan impor disimpan di `inbox[].tolak` (maks 3, kode + pesan ≤200 + waktu): CIC_AMBIGU, CIC_LUNAS, CIC_KEMBAR, KET_TRANSFER, PIHAK_BEDA, AKUN_BEDA, NOMINAL_BEDA, SISA_KURANG, TERPOTONG, dll. Tampil di kartu "Catatan tertahan" (tab Catat) dan di log/prompt perbaikan. Dihapus saat selesai.
+- **P1** Pembayaran cicilan tanpa kode tidak lagi ditolak bila ada rencana kembar: tie-break nominal → "sisa N bulan" → "ke-N" → jatuh tempo → FIFO (`auto='cic-fifo'` + peringatan). Lunas = `CIC_LUNAS`. Cicilan identik butuh konfirmasi "Memang dua". Nama rencana dinormalkan saat tampil/cocok (`cicNama`).
+- **P2** Balasan `<id>: DILEWATI (alasan)` (juga SKIP / Tidak dibuat) menutup catatan jenis SELISIH KURS OTOMATIS; jenis lain menunggu Terima/Tolak. Aturan 19e di prompt (tetap 21 aturan). Audit baru `inbox_dilewati` (info), `selisih_kurs_ganda`.
+- **P3** Awalan Transfer/Tarik/Setor pada baris Beban dirapikan jadi Kirim/Bayar (`auto='ket'`). Pembaca lokal: "nalangin ... diganti X", "X udah ganti ...", lembaga (Kantor dkk). Pertentangan pihak jadi peringatan bila nama AI tertulis di catatan.
+- **P4** `PASTI_LAIN`: selisih kas / kehilangan / piutang diikhlaskan tetap 5-900 dan tidak memicu "Kategori belum pasti". Migrasi lewat Periksa data › "Perbaiki data v17" (pratinjau, Undo, idempotent; juga hapus catatan ganda yang aman).
+- **P5** Aturan pribadi (Atur): Bonus/THR, Pajak bunga tabungan, PBB, Tip; ikut prompt dan `sidikInstruksi`. Tombol "Terima semua tinjau ulang". Tinjau ulang otomatis maks 1 putaran.
+- **P6** Jenis lokal BAYAR TAGIHAN dan HAPUS PIUTANG/UTANG; bunga/biaya bukan SEBAGIAN; "dibebankan ke kartu kredit" = 2-100; "salah transfer ke X" = piutang.
+- **P7** Catatan identik pada tanggal sama minta konfirmasi (jenis tak berulang: "Memang dua"). Audit cicilan_mirip memakai indeks.
+- **P8** Impor dari file, unduh `.txt`, ukuran batch ekspor (100/200). Tidak dikerjakan: "Proses lokal" tanpa AI dan deteksi blok duplikat massal.
+- Tes: `node tests/v18.js` (harness `tests/muat-app.js`, tanpa browser).
+
 ## Pembaruan (v17)
 Berasal dari tiga saran AI + pemeriksaan backup JSON terhadap data dummy mentah dan CSV hasil AI.
 - **Akun baru 1-105 Kas Valas** (Aset). Aturan prompt 19 (VALAS TUNAI): tukar rupiah → valas = D 1-105; belanja dengan valas tunai = K 1-105; jual valas = D akun terima, K 1-105. Aplikasi (`valasSelisih` di `app.js`) membukukan 1-105 pada **biaya rata-rata** per mata uang: belanja valas dicatat pada nilai buku; penjualan valas menambah baris otomatis **Laba Selisih Kurs (4-120)** atau **Rugi Selisih Kurs (5-198)**. Pemakaian valas melebihi stok ditolak; baris 1-105 tanpa mata uang asing ditolak; edit jurnal valas memakai validasi `lenient`. Likuiditas di Insight ikut menghitung 1-105.

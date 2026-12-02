@@ -140,6 +140,9 @@ function cariBrand(teks){const t=_norm(teks),r={m:'',t:''};let bm=0,bt=0;
 
 /* ---------- Tebakan kategori Beban dari kata kunci (dipakai validasi & perbaikan lokal) ----------
    Mengembalikan {kw, akun:[...]} untuk kata kunci terpanjang (>=4 huruf) yang cocok; null bila tidak ada. */
+/* v18 P4: keterangan/item yang PASTI Beban Lain-lain (5-900): tebakBeban & "Kategori belum pasti" tidak berlaku */
+const PASTI_LAIN=[/^catat selisih kas\b/i,/^catat kehilangan\b/i,/^catat piutang\b.*\bdiikhlaskan\b/i,/^catat utang\b.*\bdihapuskan\b/i];
+const pastiLain=(ket,item)=>PASTI_LAIN.some(r=>r.test(String(ket||'').trim()))||/^(selisih kas|kehilangan uang)$/i.test(String(item||'').trim());
 function tebakBeban(teks){const t=_norm(teks);let best=0,kw='',ak=[];
  Object.keys(SUB).forEach(a=>{if(a=='5-900'||a=='5-190'||a=='5-195'||a=='5-198')return;
   Object.entries(subEfektif(a)).forEach(([s,kws])=>kws.forEach(k0=>{const k=_norm(k0);if(k.trim().length<4||!t.includes(k))return;const L=k.trim().length;
@@ -211,7 +214,7 @@ Pembayaran SISA di kemudian hari bukan modul ini: itu BAYAR UTANG / TERIMA PELUN
 Bila DP + cicilan: ikuti butir c aturan 15.
 
 18. LAIN-LAIN (tidak ada aturan khusus di atas)
-Pakai pola jurnal wajar dari akun di DAFTAR AKUN (dilarang akun baru). Panduan: refund / pengembalian belanja = D akun terima, K akun Beban asal; cashback atau bonus = K 4-120; patungan / split bill = bagian pengguna sebagai Beban, bagian teman yang ditalangi sebagai piutang (D 1-130, pihak teman); pajak atau ongkir = bagian dari harga barang. Tulis "RAGU: alasan" di catatan_lain bila kurang yakin. Informasi penting hilang = PERTANYAAN.
+Pakai pola jurnal wajar dari akun di DAFTAR AKUN (dilarang akun baru). Panduan: refund / pengembalian belanja = D akun terima, K akun Beban asal; cashback atau bonus = K 4-120; patungan / split bill = bagian pengguna sebagai Beban, bagian teman yang ditalangi sebagai piutang (D 1-130, pihak teman); pajak atau ongkir = bagian dari harga barang. Tulis "RAGU: alasan" di catatan_lain bila kurang yakin. Informasi penting hilang = PERTANYAAN. Piutang diikhlaskan/dihapus = D 5-900, K 1-130 (pihak); utang dihapuskan pihak lain = D 2-110, K 4-120. Bayar tagihan kartu kredit/paylater (sebagian atau penuh) = D 2-100, K akun pembayar; bunga/biaya kartu = Beban, K 2-100. Menalangi biaya yang akan diganti X = piutang, pihak X (bukan objek biayanya). Kirim uang ke orang untuk keperluan (donasi, belanja) = D Beban, K akun; keterangan jangan berawalan Transfer/Tarik/Setor.
 
 19. VALAS TUNAI (akun 1-105 Kas Valas; uang asing yang disimpan tunai)
 Semua baris yang memakai 1-105 WAJIB mengisi mata_uang (bukan IDR), jumlah_asing, dan kurs dari catatan; jumlah = round(jumlah_asing x kurs).
@@ -219,6 +222,7 @@ a. TUKAR rupiah ke valas tunai: D 1-105, K akun sumber (kas/bank/e-wallet), juml
 b. BELANJA / bayar dengan valas tunai: D akun Beban (item wajib) atau akun lain yang sesuai, K 1-105, jumlah = jumlah_asing x kurs yang disebut catatan. Valas yang dibayar kartu kredit atau transfer TIDAK memakai 1-105.
 c. JUAL / tukar valas tunai ke rupiah: D akun terima, K 1-105, jumlah = rupiah yang diterima (jumlah_asing x kurs jual). Jangan menghitung selisih kurs sendiri: aplikasi menghitung nilai buku (kurs rata-rata) dan mencatat laba/rugi selisih kurs otomatis.
 d. Sisa valas yang belum jelas: biarkan di 1-105, jangan bertanya. Valas tunai tidak pernah dikreditkan ke 1-100.
+e. Rugi/untung SELISIH KURS dari jual/tukar balik valas dihitung OTOMATIS oleh aplikasi. Catatan yang hanya menyebut selisih kurs itu: JANGAN buat baris; tulis satu baris di ## PERTANYAAN: "<id_input>: DILEWATI (dihitung otomatis)".
 
 20. ARISAN (iuran dan giliran)
 Pihak = "Arisan <nama>" (maks 20 karakter, mis. Arisan Dewi); ejaan mengikuti DAFTAR PIHAK.
@@ -286,12 +290,13 @@ function instruksiSec(o){o=o||{};const sec=[...(o.perbaikan?[]:[P_PERAN()]),P_KE
  if(o.refTempat&&o.refTempat.length)ref.push(lst('DAFTAR TEMPAT (ejaan)',o.refTempat));
  ref.push(lst('DAFTAR PIHAK (ejaan nama utang/piutang)',o.refPihak));
  ref.push(lst('DAFTAR TUJUAN TABUNGAN',o.refTujuan,'(belum ada; tabungan tidak bisa dicatat sebelum tujuan dibuat)'));
+ if(o.aturan&&o.aturan.length)ref.push(lst('DAFTAR ATURAN PRIBADI (keputusan pengguna; menang atas aturan umum; baris yang cocok tidak perlu RAGU)',o.aturan));
  if(o.refSaran&&o.refSaran.length)ref.push(lst('DAFTAR SARAN YANG SUDAH DITANGANI (jangan diulang)',o.refSaran));
  sec.push(...ref,P_CONTOH());return sec}
 const promptInstruksi=o=>instruksiSec(o).join('\n\n')+'\n';
 const hashTeks=s=>{let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return String(h)};
 /* sidik bagian TETAP instruksi (aturan, akun, contoh; tanpa daftar rujukan yang berubah tiap impor) */
-const sidikInstruksi=nama=>hashTeks(promptInstruksi({nama:nama||{}}));
+const sidikInstruksi=(nama,aturan)=>hashTeks(promptInstruksi({nama:nama||{},aturan:aturan||[]}));
 
 /* ===== Prompt 2: DATA (catatan keuangan; merujuk instruksi di chat yang sama) ===== */
 function dataSusun(b,o){o=o||{};const hint=o.hint||{},n=b.length;

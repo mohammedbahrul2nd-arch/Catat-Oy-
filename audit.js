@@ -14,7 +14,7 @@ function auditData(K,AK){
  if(D!==Kr)add('tak_seimbang','kritis','Total debit '+D+' ≠ total kredit '+Kr);
  // 2. inbox selesai <-> jurnal
  const adaJ=new Set(J.map(j=>j.id_input)),adaI=new Set(IB.map(x=>x.id));
- IB.filter(x=>x.st==='selesai'&&!adaJ.has(x.id)).forEach(x=>add('inbox_tanpa_jurnal','kritis','Catatan berstatus selesai tapi tidak punya jurnal: '+x.id,[x.id]));
+ IB.filter(x=>x.st==='selesai'&&!x.lewat&&!adaJ.has(x.id)).forEach(x=>add('inbox_tanpa_jurnal','kritis','Catatan berstatus selesai tapi tidak punya jurnal: '+x.id,[x.id]));
  [...adaJ].filter(id=>!sistem(id)&&!adaI.has(id)).forEach(id=>add('jurnal_tanpa_inbox','peringatan','Jurnal tanpa catatan asal: '+id,[id]));
  // 3. saldo Aset negatif per hari (akhir hari); 1-140 dihitung per tujuan di cek 6
  const A={},urut=J.map((j,i)=>[j,i]).sort((a,b)=>String(a[0].tanggal).localeCompare(String(b[0].tanggal))||a[1]-b[1]),lapor={};
@@ -41,9 +41,13 @@ function auditData(K,AK){
   const tot=rows.reduce((p,[j])=>p+(+j.jumlah||0),0);
   if(!rows.some(([j])=>ok.has(+j.jumlah)||(+j.jumlah_asing>0&&ok.has(+j.jumlah_asing)))&&!ok.has(tot))add('jurnal_tak_cocok_teks','kritis','Jurnal '+x.id+' ("'+rows[0][0].keterangan+'", '+rows.map(([j])=>j.jumlah).join(' + ')+') tidak cocok dengan catatan asal: "'+String(x.teks).slice(0,70)+'"',[x.id],rows.map(r=>r[1]))});
  // 8. cicilan mirip (jangan-jangan ganda): pokok, tenor, cicilan per bulan sama, dibuka dalam 60 hari
- const C=K.cicilan||[];C.forEach((a,i)=>C.forEach((b,k)=>{if(k<=i)return;
-  if(+a.pokok==+b.pokok&&+a.tenor==+b.tenor&&+a.cicil==+b.cicil&&Math.abs(Date.parse(String(a.id).length&&(J.find(j=>j.id_input==a.id)||{}).tanggal||0)-Date.parse((J.find(j=>j.id_input==b.id)||{}).tanggal||0))<=60*864e5)
+ const C=K.cicilan||[],tglId={};J.forEach(j=>{if(!(j.id_input in tglId))tglId[j.id_input]=j.tanggal});C.forEach((a,i)=>C.forEach((b,k)=>{if(k<=i)return;   // v18: indeks tanggal per id (tanpa J.find berulang)
+  if(+a.pokok==+b.pokok&&+a.tenor==+b.tenor&&+a.cicil==+b.cicil&&Math.abs(Date.parse(tglId[a.id]||0)-Date.parse(tglId[b.id]||0))<=60*864e5)
    add('cicilan_mirip','peringatan','Cicilan "'+a.nama+'" dan "'+b.nama+'" bernilai sama (pokok '+a.pokok+', '+a.tenor+' bulan, '+a.cicil+'/bulan): mungkin satu barang yang tercatat dua kali',[a.id,b.id])}));
+ // 10. v18: catatan dilewati (info) dan selisih kurs manual yang berganda dengan baris otomatis
+ IB.filter(x=>x.lewat).forEach(x=>add('inbox_dilewati','info','Dilewati '+x.id+': '+String(x.lewat).slice(0,100),[x.id]));
+ {const sk=(j,i)=>/selisih kurs/i.test(j.keterangan||'')&&(j.akun_debit==='5-198'||j.akun_kredit==='4-120')?{j,i,oto:/^Otomatis:/.test(j.catatan_lain||''),key:j.tanggal+'|'+j.jumlah+'|'+(j.akun_debit==='5-198'?'R':'L')}:null,R=J.map(sk).filter(Boolean),autoId=new Set(R.filter(o=>o.oto).map(o=>o.j.id_input)),autoKey=new Map(R.filter(o=>o.oto).map(o=>[o.key,o.j.id_input]));
+  R.filter(o=>!o.oto&&(autoId.has(o.j.id_input)||(autoKey.has(o.key)&&autoKey.get(o.key)!==o.j.id_input))).forEach(o=>add('selisih_kurs_ganda','peringatan','Selisih kurs dicatat manual ('+o.j.id_input+', '+o.j.jumlah+') padahal aplikasi sudah menghitungnya otomatis pada penjualan valas: kemungkinan dobel',[o.j.id_input],[o.i]))}
  // 9. kas valas (1-105) per mata uang tidak boleh negatif
  const V={};J.map((j,i)=>[j,i]).filter(([j])=>j.akun_debit=='1-105'||j.akun_kredit=='1-105').sort((a,b)=>String(a[0].tanggal).localeCompare(String(b[0].tanggal))||a[1]-b[1]).forEach(([j,i])=>{
   const m=j.mata_uang||'IDR';if(m=='IDR'||!(+j.jumlah_asing>0))return;V[m]=(V[m]||0)+(j.akun_debit=='1-105'?1:-1)*(+j.jumlah_asing);
