@@ -39,8 +39,11 @@ const iur=R({id_input:'T-261109-001',tanggal:'2026-11-09',keterangan:'Setor Iura
 r=await imp([iur,R({id_input:'T-261109-002',tanggal:'2026-11-09',keterangan:'Terima Giliran Arisan Dewi',akun_debit:'1-110',akun_kredit:'1-130',jumlah:3600000,pihak:'Arisan Dewi'})]);
 ok(/giliran arisan: pelunasan piutang Arisan Dewi harus Rp300\.000/.test(r.t),'arisan: seluruh giliran dibukukan sebagai pelunasan piutang ditolak (harus 300.000)');
 await seed(ar);
+r=await imp([iur,R({id_input:'T-261109-002',tanggal:'2026-11-09',keterangan:'Terima Giliran Arisan Dewi',akun_debit:'1-110',akun_kredit:'1-130',jumlah:300000,pihak:'Arisan Dewi'}),R({id_input:'T-261109-002',tanggal:'2026-11-09',keterangan:'Terima Utang Arisan Dewi',akun_debit:'1-110',akun_kredit:'2-110',jumlah:3300000,pihak:'Arisan Dewi'})]);
+ok(r.st.every(s=>s=='selesai')&&await saldo('1-130')==0&&await saldo('2-110')==-3300000,'arisan: iuran + giliran (pelunasan piutang + utang arisan) diterima, piutang nol, utang arisan 3.300.000');
+await seed(ar);
 r=await imp([iur,R({id_input:'T-261109-002',tanggal:'2026-11-09',keterangan:'Terima Giliran Arisan Dewi',akun_debit:'1-110',akun_kredit:'1-130',jumlah:300000,pihak:'Arisan Dewi'}),R({id_input:'T-261109-002',tanggal:'2026-11-09',keterangan:'Terima Selisih Arisan Dewi',akun_debit:'1-110',akun_kredit:'4-120',jumlah:3300000})]);
-ok(r.st.every(s=>s=='selesai')&&await saldo('1-130')==0,'arisan: iuran + giliran (pelunasan + pendapatan lain) diterima, piutang arisan nol');
+ok(/TIDAK boleh pendapatan lain/.test(r.t),'arisan: selisih giliran sebagai pendapatan 4-120 ditolak (harus utang arisan)');
 ok(await pg.evaluate(()=>petunjukCatatan({id:'x',tgl:'2026-11-09',teks:'Mendapat giliran arisan Dewi sebesar Rp3.600.000, masuk ke bank 1.'},{S:{'P|Arisan Dewi':900000},known:['Arisan Dewi']})).then(t=>/ARISAN GILIRAN: pihak=Arisan Dewi; sisa piutang arisan tercatat=900000/.test(t)),'arisan: petunjuk memuat sisa piutang arisan');
 // ---- 5. pihak pada baris non hutang dibuang otomatis (DP penjualan, bunga utang)
 await seed([['T-260922-001','2026-09-22','Menjual sepeda bekas Rp1.200.000 kepada Eko, dibayar Rp700.000 tunai dan sisanya dibayar 5 Oktober.']]);

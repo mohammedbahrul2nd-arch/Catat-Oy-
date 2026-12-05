@@ -12,13 +12,15 @@ const sg=n=>{const a=Math.abs(n),s=n<0?'-':'';return s+(a>=1e9?(a/1e9).toFixed(1
 const sum=R=>R.reduce((s,j)=>s+j.jumlah,0);
 const pct=(a,b)=>b>0?Math.round(a/b*100):0;
 const rowsM=(m,f)=>K.jurnal.filter(j=>j.tanggal.startsWith(m)&&f(j));
-const isBeb=j=>AK[j.akun_debit]&&AK[j.akun_debit][2]=='Beban';
+const isBeb=j=>AK[j.akun_debit]&&AK[j.akun_debit][2]=='Beban'&&j.akun_debit!='5-196';   // v20: penyusutan = beban non-tunai, bukan belanja
 const mdata=m=>{const M=hitung(j=>j.tanggal.startsWith(m));return{pen:tot(grp(M,'Pendapatan')),beb:tot(grp(M,'Beban'))}};
 window.bln0=()=>hariIni().slice(0,7);const bln0=window.bln0;
 
 /* selisih terhadap bulan lalu; upBad=true: naik berarti buruk (beban) */
 const dl=(a,b,upBad)=>{if(!a&&!b)return '';if(!b)return '<span class="dl nw" title="Belum ada di bulan lalu">baru</span>';const d=Math.round((a-b)/b*100);if(!d)return '<span class=dl title="Sama dengan bulan lalu">±0%</span>';const bad=upBad?d>0:d<0;return `<span class="dl ${bad?'bd':'gd'}" title="Dibanding bulan lalu">${d>0?'▲':'▼'} ${Math.abs(d)}%</span>`};
 
+/* tombol lompat ke bulan data terakhir bila bulan yang dilihat kosong (mis. data uji bertanggal lain) */
+const lompatBtn=()=>{const L=K.jurnal.map(j=>j.tanggal.slice(0,7)).sort(),t=L[L.length-1];return t&&!K.jurnal.some(j=>j.tanggal.startsWith(bulan))?`<button class=pri onclick="lompatBulan('${t}')">Lihat ${lblP(t)} (data terakhir)</button>`:''};
 /* ---------- komponen SVG ---------- */
 function donut(its,T,c1,c2){
  if(its.length>8){const r=its.slice(7),o={k:'Lainnya',v:sum2(r),c:GREY};its=[...its.slice(0,7),o]}
@@ -51,7 +53,7 @@ const trail=(a,b)=>`<div class=trail><button class=tr onclick="drOpen()">Semua k
 
 window.drillCard=function(){
  const R=rowsM(bulan,isBeb),T=sum(R),Pv=rowsM(bln(bulan,-1),isBeb);
- if(!R.length){DR={a:'',s:''};return `<div class="card emp" id=drl><span class=big>🧾</span><h3>Belum ada pengeluaran di ${lblP(bulan)}</h3><p class=muted>Catat transaksi di tab Catat; setelah diproses lewat Sinkron AI, rinciannya tampil di sini.</p><button class=pri onclick="show('catat')">Buka Catat</button></div>`}
+ if(!R.length){DR={a:'',s:''};return `<div class="card emp" id=drl><span class=big>🧾</span><h3>Belum ada pengeluaran di ${lblP(bulan)}</h3><p class=muted>Catat transaksi di tab Catat; setelah diproses lewat Sinkron AI, rinciannya tampil di sini.</p>${lompatBtn()||`<button class=pri onclick="show('catat')">Buka Catat</button>`}</div>`}
  if(!DR.a||!AK[DR.a]){DR={a:'',s:''};
   const its=mk(R,Pv,j=>j.akun_debit,a=>nm(a).replace('Beban ','')),t0=its[0];
   return `<div class=card id=drl><h3>Pengeluaran per Kategori</h3><p class=muted>Terbesar: <b>${esc(t0.k)}</b> (${pct(t0.v,T)}%) · ${R.length} transaksi di ${lblP(bulan)}</p>${split(its,T,sg(T),'Total',its.map(x=>rowBtn(x,T,`drOpen('${x.key}')`)).join(''))}<p class=muted>Ketuk kategori untuk melihat sub kategorinya. Panah ▲▼ membandingkan dengan bulan lalu.</p></div>`}
@@ -74,7 +76,8 @@ function tabRingkas(P,beb,pen,m){
  const T=tot(beb),I=tot(pen),pv=mdata(bln(bulan,-1)),mxv=Math.max(1,I,T);
  const pc=I?Math.round(T/I*100):(T?999:0),cls=!I&&T?'er':gClass(pc);
  let h='';
- if(!I&&!T)h+=`<div class="card emp"><span class=big>📭</span><h3>Belum ada transaksi di ${lblP(bulan)}</h3><p class=muted>Tulis transaksi di tab Catat. Grafik muncul setelah ada jurnal pada bulan ini.</p><button class=pri onclick="show('catat')">Catat transaksi</button></div>`;
+ if(!I&&!T)h+=`<div class="card emp"><span class=big>📭</span><h3>Belum ada transaksi di ${lblP(bulan)}</h3><p class=muted>Tulis transaksi di tab Catat. Grafik muncul setelah ada jurnal pada bulan ini.</p>${lompatBtn()||`<button class=pri onclick="show('catat')">Catat transaksi</button>`}</div>`;
+ h+=window.cardSehat?window.cardSehat():'';
  /* arus kas */
  h+=`<div class=card><h3>Arus bulan ini</h3><div class=cf>${ring(pc>999?999:pc,cls,I?pc+'%':'–')}<div class=cfb><div class=cfr><span>Pendapatan ${dl(I,pv.pen,0)}</span><b>${rp(I)}</b></div><div class=hb><i class=g-ok style="width:${I/mxv*100}%"></i></div><div class=cfr><span>Beban ${dl(T,pv.beb,1)}</span><b>${rp(T)}</b></div><div class=hb><i class=g-er style="width:${T/mxv*100}%"></i></div></div></div><p class=muted>${I?(I>=T?`Terpakai ${pc}% dari pendapatan · sisa <b class=ok>${rp(I-T)}</b>`:`Beban melebihi pendapatan <b class=err>${rp(T-I)}</b>`):'Belum ada pendapatan tercatat.'}</p></div>`;
  /* anggaran */
@@ -98,7 +101,7 @@ function tabKeuangan(P,S,pen,beb,A,L,E){
  const lrC=`<div class=card><h3>Laba Rugi · ${lblP(bulan)}</h3><div class=sub>Pendapatan</div>${col(pen,'#15803d').join('')||'<p class=muted>Belum ada.</p>'}<div class=sum><span>Total Pendapatan</span><b>${rp(I)}</b></div><div class=sub>Beban</div>${beb.map(([a,v],i)=>fr(kl(i),nm(a[0]),v,pct(v,T))).join('')||'<p class=muted>Belum ada.</p>'}<div class=sum><span>Total Beban</span><b>${rp(T)}</b></div><div class="sum big2 ${lr<0?'err':'ok'}"><span>Laba (Rugi) Bersih</span><b>${rp(lr)}</b></div>${I?`<p class=muted>Rasio tabungan ${Math.round(lr/I*100)}% dari pendapatan</p>`:''}</div>`;
  const aS=ls(A),pS=ls([...L,...E]);
  const nrC=`<div class=card><h3>Neraca · akhir ${lblP(bulan)}</h3><div class=sub>Aset <b>${rp(ta)}</b></div>${stk(aS,ta)}${A.map(([a,v],i)=>fr(kl(i),nm(a[0]),v)).join('')||'<p class=muted>Belum ada.</p>'}<div class=sub>Liabilitas + Ekuitas <b>${rp(tl+eq)}</b></div>${stk([...L.filter(x=>x[1]>0).map(([a,v],i)=>({k:nm(a[0]),v,c:'#ef4444'})),...E.filter(x=>x[1]>0).map(([a,v])=>({k:nm(a[0]),v,c:'#6366f1'})),{k:'Laba ditahan',v:Math.max(0,laba),c:'#15803d'}],tl+eq)}${L.map(([a,v])=>fr('#ef4444',nm(a[0]),v)).join('')}${E.map(([a,v])=>fr('#6366f1',nm(a[0]),v)).join('')}${fr('#15803d','Laba Ditahan s.d. periode',laba)}${ta?`<p class=muted>Utang ${pct(tl,ta)}% dari aset</p>`:''}<p class="chk ${ok?'ok':'err'}">${ok?'✔ Neraca seimbang':'✘ Neraca TIDAK seimbang (cek data)'}</p></div>`;
- return `<div class=lgrid>${lrC}${nrC}</div>`}
+ return `<div class=lgrid>${lrC}${nrC}${window.cardAset?window.cardAset():''}</div>`}
 
 function tabJurnal(jr){
  if(!jr.length)return `<div class="card emp"><span class=big>📒</span><h3>Jurnal ${lblP(bulan)} kosong</h3><p class=muted>Belum ada jurnal pada bulan ini.</p></div>`;

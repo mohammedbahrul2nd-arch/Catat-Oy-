@@ -3,7 +3,7 @@
 function auditData(K,AK){
  const T=[],J=K.jurnal||[],IB=K.inbox||[];
  const add=(jenis,berat,pesan,ids,idx)=>T.push({jenis,berat,pesan,ids:ids||[],idx:idx||[]});
- const sistem=id=>/^(SA|CIC)-/.test(String(id));
+ const sistem=id=>/^(SA|CIC|DEP)-/.test(String(id));
  // 1. keutuhan baris + neraca seimbang
  let D=0,Kr=0;
  J.forEach((j,i)=>{const jm=+j.jumlah;
@@ -48,16 +48,29 @@ function auditData(K,AK){
  IB.filter(x=>x.lewat).forEach(x=>add('inbox_dilewati','info','Dilewati '+x.id+': '+String(x.lewat).slice(0,100),[x.id]));
  {const sk=(j,i)=>/selisih kurs/i.test(j.keterangan||'')&&(j.akun_debit==='5-198'||j.akun_kredit==='4-120')?{j,i,oto:/^Otomatis:/.test(j.catatan_lain||''),key:j.tanggal+'|'+j.jumlah+'|'+(j.akun_debit==='5-198'?'R':'L')}:null,R=J.map(sk).filter(Boolean),autoId=new Set(R.filter(o=>o.oto).map(o=>o.j.id_input)),autoKey=new Map(R.filter(o=>o.oto).map(o=>[o.key,o.j.id_input]));
   R.filter(o=>!o.oto&&(autoId.has(o.j.id_input)||(autoKey.has(o.key)&&autoKey.get(o.key)!==o.j.id_input))).forEach(o=>add('selisih_kurs_ganda','peringatan','Selisih kurs dicatat manual ('+o.j.id_input+', '+o.j.jumlah+') padahal aplikasi sudah menghitungnya otomatis pada penjualan valas: kemungkinan dobel',[o.j.id_input],[o.i]))}
+ // 11. v19: catatan diterima setelah batas 1 putaran dengan peringatan yang masih berlaku (info); catatan_lain berawalan "Asumsi" (AI mengarang); akun Beban bersaldo kredit
+ IB.filter(x=>x.st==='selesai'&&(x.catatanApp||[]).length).forEach(x=>add('ulang_diterima','info','Diterima setelah 1 putaran, peringatan masih ada ('+x.id+'): '+x.catatanApp.join(' · ').slice(0,160),[x.id]));
+ J.forEach((j,i)=>{const c=String(j.catatan_lain||'');if(/^\s*(dengan\s+asumsi|asumsi|diasumsikan)\b/i.test(c)&&!/RAGU\s*:/i.test(c))add('asumsi_ai','peringatan','Jurnal '+j.id_input+' ('+j.keterangan+') berisi asumsi AI: "'+c.slice(0,70)+'"',[j.id_input],[i])});
+ {const B={};J.forEach(j=>{if(AK[j.akun_debit]&&AK[j.akun_debit][2]==='Beban')B[j.akun_debit]=(B[j.akun_debit]||0)+(+j.jumlah||0);if(AK[j.akun_kredit]&&AK[j.akun_kredit][2]==='Beban')B[j.akun_kredit]=(B[j.akun_kredit]||0)-(+j.jumlah||0)});
+  Object.keys(B).forEach(a=>{if(B[a]<0)add('beban_saldo_kredit','peringatan','Akun Beban '+a+' bersaldo kredit ('+B[a]+'): kemungkinan refund dikreditkan ke akun yang bukan akun belanja asalnya',J.filter(j=>j.akun_kredit===a).map(j=>j.id_input).slice(0,5))})}
  // 9. kas valas (1-105) per mata uang tidak boleh negatif
  const V={};J.map((j,i)=>[j,i]).filter(([j])=>j.akun_debit=='1-105'||j.akun_kredit=='1-105').sort((a,b)=>String(a[0].tanggal).localeCompare(String(b[0].tanggal))||a[1]-b[1]).forEach(([j,i])=>{
   const m=j.mata_uang||'IDR';if(m=='IDR'||!(+j.jumlah_asing>0))return;V[m]=(V[m]||0)+(j.akun_debit=='1-105'?1:-1)*(+j.jumlah_asing);
   if(V[m]<-1e-9&&!V[m+'!']){V[m+'!']=1;add('valas_negatif','kritis','Kas valas '+m+' negatif ('+V[m]+') pada '+j.tanggal+': ada pemakaian/penjualan valas sebelum penukaran tercatat',[j.id_input],[i])}});
+ // 12. v20: standar double-entry — liabilitas tidak boleh bersaldo debit (bayar melebihi utang), saldo per pihak tidak negatif, utang cicilan tidak melebihi pokok rencana
+ {const Lb={},U={},P={};J.forEach(j=>{[[j.akun_debit,1],[j.akun_kredit,-1]].forEach(([a,sg])=>{if(AK[a]&&AK[a][2]==='Liabilitas')Lb[a]=(Lb[a]||0)-sg*(+j.jumlah||0)});
+   if(j.pihak){if(j.akun_kredit==='2-110')U[j.pihak]=(U[j.pihak]||0)+(+j.jumlah||0);if(j.akun_debit==='2-110')U[j.pihak]=(U[j.pihak]||0)-(+j.jumlah||0);
+    if(j.akun_debit==='1-130')P[j.pihak]=(P[j.pihak]||0)+(+j.jumlah||0);if(j.akun_kredit==='1-130')P[j.pihak]=(P[j.pihak]||0)-(+j.jumlah||0)}});
+  Object.keys(Lb).forEach(a=>{if(Lb[a]<0)add('liabilitas_negatif','kritis','Akun '+a+' bersaldo debit ('+(-Lb[a])+'): pembayaran melebihi utang yang tercatat',J.filter(j=>j.akun_debit===a).map(j=>j.id_input).slice(0,5))});
+  Object.keys(U).forEach(p=>{if(U[p]<0)add('pihak_utang_negatif','peringatan','Utang ke "'+p+'" bersaldo debit ('+(-U[p])+'): dibayar melebihi utang (atau pinjaman awal belum tercatat)',J.filter(j=>j.pihak===p).map(j=>j.id_input).slice(0,5))});
+  Object.keys(P).forEach(p=>{if(P[p]<0)add('pihak_piutang_negatif','peringatan','Piutang ke "'+p+'" bersaldo kredit ('+(-P[p])+'): diterima melebihi piutang (atau piutang awal belum tercatat)',J.filter(j=>j.pihak===p).map(j=>j.id_input).slice(0,5))});
+  const pk=(K.cicilan||[]).reduce((q,c)=>q+(+c.pokok||0),0);if(Lb['2-120']>pk&&Lb['2-120']>0)add('cicilan_saldo_melebihi','peringatan','Saldo Utang Cicilan (2-120) '+Lb['2-120']+' melebihi total pokok rencana cicilan '+pk+': ada utang cicilan tanpa rencana (mis. pembayaran ditolak) atau rencana terhapus')}
  return T;
 }
 /* semua bilangan yang tampak di teks catatan: 1.200.000 | 1,5jt | 12rb | 12k | 15 | 12300 */
 function angkaTeks(t){const S=new Set(),low=String(t).toLowerCase();
  for(const m of low.matchAll(/(\d+(?:[.,]\d+)*)\s*(jt|juta|rb|ribu|k)?(?![a-z])/g)){const raw=m[1],suf=m[2]||'';let v;
-  if(/^\d{1,3}([.,]\d{3})+$/.test(raw))v=+raw.replace(/[.,]/g,'');else v=parseFloat(raw.replace(',','.'));
+  if(/^\d{1,3}([.,]\d{3})+$/.test(raw))v=+raw.replace(/[.,]/g,'');else if(/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(raw)){v=parseFloat(raw.replace(/\./g,'').replace(',','.'));S.add(Math.round(v))}else v=parseFloat(raw.replace(',','.'));
   if(!isFinite(v))continue;if(suf)v*=/^(jt|juta)$/.test(suf)?1e6:1e3;S.add(Math.round(v*100)/100)}
  return S}
 function auditRingkas(T){const m={};T.forEach(t=>{m[t.jenis]=(m[t.jenis]||0)+1});return m}

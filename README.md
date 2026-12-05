@@ -14,6 +14,37 @@ Alur mingguan:
 
 Tab **Atur**: Saldo Awal (sekali per akun), nama Bank (kartu penamaan baru muncul setelah ada akun yang dinamai, lewat tombol Ubah nama akun) 1–5 / E-Wallet 1–3, anggaran, backup. Tombol **Undo** dan **Redo** di header membatalkan/mengulang input terakhir (maks 20).
 
+## Pembaruan (v20, lanjutan: standar akuntansi)
+- **Penyusutan aset tetap** (garis lurus, nilai sisa 0, mulai bulan setelah perolehan; umur bawaan elektronik 48 bln, perabot/kendaraan 96 bln, dapat diubah per aset). Tombol di Laporan > Keuangan > "Aset & penyusutan" mencatat D 5-196 Beban Penyusutan, K 1-200; idempoten, bisa Undo. Beban ini non-tunai: tidak masuk Insight belanja, Kategori, Anggaran; tetap masuk Laba Rugi. File baru `akuntansi.js`.
+- **Arisan**: selisih giliran = UTANG ARISAN (K 2-110), bukan pendapatan; iuran sesudah giliran membayar utang itu (D 2-110). Aturan 20, validasi `arisanCek`, contoh prompt diperbarui.
+- **Selisih kurs tanpa akun disebut**: AI wajib bertanya, tidak lagi menebak Kas Tunai.
+- **Bonus/THR/lembur/tunjangan** = 4-100 (perbaikan lokal + prompt).
+- **Audit data baru**: liabilitas bersaldo debit, saldo utang/piutang per pihak negatif, utang cicilan melebihi rencana. Ringkasan memuat kartu "Kesehatan pembukuan".
+- **Insight baru**: Arus uang (waterfall), Tren kategori 6 bulan, Kalender kewajiban 60 hari, Proyeksi bebas cicilan.
+- **UX ponsel**: bar bulan menyingkir saat scroll turun, geser kiri/kanan pindah sub-tab Laporan, chip 40px.
+
+## Pembaruan (v20)
+- **Perbaikan "Hari paling boros"** (tab Laporan > Insight): sebelumnya semua hitungan memakai hari ini yang sungguhan, sehingga bulan yang dilihat tidak berisi hari "lampau" (mis. data bertanggal 2027) dan semua rata-rata 0. Kini memakai tanggal acuan bulan yang dilihat (`tglAcuan`). Grafik batang bisa diketuk, ada garis rata-rata, perbandingan akhir pekan vs hari kerja. Perkiraan "dana cukup N hari" ikut diperbaiki.
+- **Insight baru**, dikelompokkan lewat chip (Semua, Belanja, Pola, Kekayaan, Kewajiban): Sorotan, Belanja kumulatif vs bulan lalu, Belanja per minggu, Kategori naik & turun, Dibayar pakai apa, Pengeluaran terbesar, Rasio tabungan 6 bulan, Komposisi aset, Kewajiban & cicilan, Tujuan tabungan.
+- Bulan kosong menampilkan tombol "Lihat <bulan data terakhir>". Bar segmen Laporan diperbaiki menjadi 5 kolom (sebelumnya Jurnal turun ke baris kedua).
+- **Saran AI 1**: "bayar/terima ... utang/piutang LAMA" kini dibaca pelunasan (BU/TP), bukan saldo lama (UL/PL); "terima sebagian piutang dari X" tidak lagi terbaca utang baru (kata "piutang" memuat "utang"). Aturan 14d prompt diperbarui.
+- **Saran AI 2**: slang nominal seceng 1.000, gopek 500, goceng 5.000, ceban 10.000, noban 20.000, goban 50.000 (juga "2 goceng"); dikenali pembaca lokal, pemeriksa NOMINAL_BEDA, dan aturan 3 prompt.
+- **Audit pembukuan (jurnal dummy 714 baris)**: semua baris AI kini lolos impor sekaligus (sebelumnya 26 ditolak). Penyebab yang diperbaiki: (1) pembayaran cicilan satu batch dengan pembukaannya tidak menemukan rencana (CIC_AMBIGU): kini rencana yang baru dibuka di batch ikut dicocokkan; (2) saldo awal tabungan `Setor ... D 1-140 K 3-100` ditolak KET_TRANSFER: K 3-100 dikecualikan; (3) "Rp45.250,75" dipotong jadi 45.250, kini dibulatkan 45.251; (4) kehilangan uang / ganti rugi tidak lagi ditebak ke kategori lain lewat kata "dompet"/"angkot" (selalu 5-900). Prompt: bonus/THR/lembur = 4-100.
+- Instruksi AI berubah (sidik baru, banner kirim ulang muncul). Service worker `keu-v20`.
+
+## Pembaruan (v19)
+Berangkat dari eksperimen 700 catatan: putaran tinjau ulang v18 mengubah dua jurnal yang tadinya benar karena petunjuk dan pemeriksa lokal salah, dan AI mengarang jawaban bila pertanyaannya tidak dijawab.
+- **Q0 Talangan untuk pembelian.** "Ditalangi/dibayarin/ditalangin X untuk pembelian/buat beli ..." = belanja berutang (D Beban, K 2-110, pihak X). "Ditalangi X uang tunai" tetap utang baru. Bila pembaca lokal membaca utang baru tetapi CSV berupa belanja berutang yang benar, hasilnya peringatan, bukan penolakan.
+- **Q1 Kartu kredit dan pihak.** "dengan/pakai/pake/lewat/via/dibayar kartu kredit/kk/paylater" = akun sumber 2-100 untuk piutang baru dan bayar utang (akar penolakan di v18: `hpCek` hanya menerima kredit bertipe Aset untuk piutang). Pihak "menalangi tiket bioskop Tono" = Tono.
+- **Q2 Ketidakpastian tidak hilang diam-diam.** Catatan yang ditutup oleh batas 1 putaran tetap membawa peringatan (`catatanApp`), tampil di ringkasan impor ("diterima setelah 1 putaran, peringatan masih ada"), kartu Catatan tertahan, dan audit `ulang_diterima`. AI yang mengulang jawaban sama ditandai (`sama`). `catatan_lain` berawalan "Asumsi" ditolak (`ASUMSI_AI`; audit `asumsi_ai` untuk data lama). Tujuan tabungan yang tidak disebut di catatan ditolak (`TUJUAN_TAK_DISEBUT`; tombol "Memang tujuan ini"). Instruksi AI diperbarui (sidik berubah, banner kirim ulang muncul).
+- **Q3 Bunga tabungan.** "bunga tabungan ... masuk ke bank N" = D rekening itu, K 4-120, tanpa tujuan; CSV 1-140 ditolak `AKUN_BEDA`. Aturan pribadi opsional "Bunga tabungan masuk ke rekening yang disebut" (default mati) membuat kasus ambigu ikut keras.
+- **Q4 Kamus kategori.** Kabel/charger/casing (5-120 Elektronik Kecil), earphone/headset/cetak foto (5-150 Hobi), toilet umum (5-110 Parkir Dan Tol), materai (5-130 Administrasi Dokumen).
+- **Q5 Refund.** Refund yang dikreditkan ke 5-900 dialihkan ke akun Beban pembelian asal (`auto=refund`). Audit baru `beban_saldo_kredit`.
+- **Q6** `cicilan_akun_bayar` ikut dicocokkan dengan akun yang disebut catatan (tidak berisik lagi).
+- **Q7 Selisih kurs manual.** "rugi/untung selisih kurs sebesar Rp... atas ..." tanpa tukar/jual/lunas: nominal sudah ada, kurs tidak ditanyakan (aturan 19f).
+- **Perbaiki data** (tombol di Periksa data, sebelumnya "Perbaiki data v17"): pratinjau + Undo, idempotent, tidak menyentuh apa pun tanpa konfirmasi. Tambahan v19: bunga 1-140 -> rekening yang disebut, refund 5-900 -> akun asal, talangan pembelian terbaca uang masuk -> belanja berutang, piutang berkartu kredit -> 2-100, catatan berisi "Asumsi" masuk antrean tinjau ulang.
+- Format CSV 22 kolom, kode akun, dan skema backup tidak berubah; field baru (`catatanApp`, `sama`, `tujuanOk`) opsional. Service worker `keu-v19`. Tes: `node tests/v19.js`.
+
 ## Pembaruan (v18)
 - **P0** Alasan penolakan impor disimpan di `inbox[].tolak` (maks 3, kode + pesan ≤200 + waktu): CIC_AMBIGU, CIC_LUNAS, CIC_KEMBAR, KET_TRANSFER, PIHAK_BEDA, AKUN_BEDA, NOMINAL_BEDA, SISA_KURANG, TERPOTONG, dll. Tampil di kartu "Catatan tertahan" (tab Catat) dan di log/prompt perbaikan. Dihapus saat selesai.
 - **P1** Pembayaran cicilan tanpa kode tidak lagi ditolak bila ada rencana kembar: tie-break nominal → "sisa N bulan" → "ke-N" → jatuh tempo → FIFO (`auto='cic-fifo'` + peringatan). Lunas = `CIC_LUNAS`. Cicilan identik butuh konfirmasi "Memang dua". Nama rencana dinormalkan saat tampil/cocok (`cicNama`).

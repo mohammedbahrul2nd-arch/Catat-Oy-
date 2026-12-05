@@ -22,9 +22,10 @@ K=bersih();K.jurnal[1].jumlah=500000;K.jurnal.unshift(J({id_input:'SA-X',tanggal
 K=bersih();K.jurnal[3].jumlah=90000;cek(jenis(K).includes('tabungan_negatif'),'tabungan negatif: '+jenis(K));
 K=bersih();K.jurnal[1].akun_kredit='9-999';cek(jenis(K).includes('akun_tak_dikenal'),'akun tak dikenal');
 K=bersih();K.jurnal[1].akun_kredit='5-100';cek(jenis(K).includes('debit_sama_kredit'),'debit=kredit sama');
+K=bersih();K.jurnal.push(J({id_input:'SA-L',tanggal:'2026-11-01',akun_debit:'2-110',akun_kredit:'1-100',jumlah:5000,pihak:'Budi'}));cek(jenis(K).includes('liabilitas_negatif')&&jenis(K).includes('pihak_utang_negatif'),'bayar utang melebihi saldo = liabilitas & pihak negatif: '+jenis(K));
 K=bersih();K.jurnal[1].jumlah=-5;cek(jenis(K).includes('jumlah_tak_valid'),'jumlah negatif');
-K=bersih();K.inbox.push({id:'T-5',st:'selesai'});K.jurnal.push(J({id_input:'T-5',tanggal:'2026-11-05',akun_debit:'2-120',akun_kredit:'1-100',jumlah:1000}));
-K.cicilan=[{id:'T-C',nama:'Ponsel',tenor:3,paid:2,bayarIds:['T-5']}];cek(jenis(K)==='cicilan_paid_selisih','cicilan paid tak cocok: '+jenis(K));
+K=bersih();K.inbox.push({id:'T-5',st:'selesai'});K.jurnal.push(J({id_input:'SA-CIC',tanggal:'2026-11-01',akun_debit:'1-200',akun_kredit:'2-120',jumlah:3000}),J({id_input:'T-5',tanggal:'2026-11-05',akun_debit:'2-120',akun_kredit:'1-100',jumlah:1000}));
+K.cicilan=[{id:'T-C',nama:'Ponsel',pokok:3000,tenor:3,paid:2,bayarIds:['T-5']}];cek(jenis(K)==='cicilan_paid_selisih','cicilan paid tak cocok: '+jenis(K));
 K.cicilan[0].paid=1;cek(jenis(K)==='','cicilan paid cocok: '+jenis(K));
 // v17: isi jurnal vs teks catatan, cicilan mirip, kas valas
 const T1=(teks,jm,ex)=>{K=bersih();K.jurnal[0].jumlah=1e9;K.inbox[0].teks=teks;Object.assign(K.jurnal[1],{jumlah:jm},ex||{})};

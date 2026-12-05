@@ -13,7 +13,7 @@ const ok=(c,m)=>{console.log((c?'  ✔ ':'  ✘ ')+m);if(!c)process.exitCode=1};
  const ins=P[0].t,dat=P[1].t;
  console.log('  Instruksi:',ins.length,'karakter; Data:',dat.length,'karakter');
  ok(P.length==2&&P[0].k=='ins'&&P[1].k=='data','dua teks ekspor: instruksi + data');
- ok(/## ATURAN \(19\)/.test(ins)&&/\n19\. /.test(ins)&&/\n14\. HUTANG/.test(ins)&&/\n17\. PEMBAYARAN SEBAGIAN/.test(ins),'instruksi memuat 19 aturan (dasar + hutang, cicilan, tabungan, sebagian, lain)');
+ ok(/## ATURAN \(21\)/.test(ins)&&/\n21\. /.test(ins)&&/\n14\. HUTANG/.test(ins)&&/\n17\. PEMBAYARAN SEBAGIAN/.test(ins),'instruksi memuat 21 aturan (dasar + hutang, cicilan, tabungan, sebagian, lain)');
  ok(ins.includes('Header persis: id_input,')&&/,merek,jatuh_tempo\nTepat 22 kolom/.test(ins),'instruksi: header CSV 22 kolom (merek, jatuh_tempo)');
  ok(/DAFTAR AKUN/.test(ins)&&/## CONTOH/.test(ins)&&/DAFTAR PIHAK/.test(ins)&&/BCA/.test(ins),'instruksi memuat daftar akun (nama buatan pengguna), referensi, contoh');
  ok(!/TAHAP|MODUL |## KHUSUS/.test(ins+dat),'tidak ada sisa istilah Tahap/MODUL/KHUSUS');

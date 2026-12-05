@@ -12,7 +12,7 @@ const vTag=j=>j.mata_uang&&j.mata_uang!='IDR'?`<br><small>💱 ${j.jumlah_asing}
 
 /* ---------- DRILL-DOWN: Kategori > Sub kategori > Item > transaksi ---------- */
 let DR={a:'',s:''};
-const bebRows=()=>K.jurnal.filter(j=>j.tanggal.startsWith(bulan)&&AK[j.akun_debit]&&AK[j.akun_debit][2]=='Beban');
+const bebRows=()=>K.jurnal.filter(j=>j.tanggal.startsWith(bulan)&&AK[j.akun_debit]&&AK[j.akun_debit][2]=='Beban'&&j.akun_debit!='5-196');
 const aggr=(rows,f)=>{const m={};rows.forEach(j=>{const k=f(j),o=m[k]=m[k]||{t:0,n:0,r:[]};o.t+=j.jumlah;o.n++;o.r.push(j)});return Object.entries(m).sort((a,b)=>b[1].t-a[1].t)};
 const enc=s=>encodeURIComponent(s).replace(/'/g,'%27');
 function drOpen(a,s){DR={a:a||'',s:s?decodeURIComponent(s):''};const e=$('#drl');if(e)e.outerHTML=drillCard();else show()}
@@ -61,7 +61,7 @@ function grafik(P,beb){
  const ms=[0,1,2,3,4,5].map(i=>bln(bulan,i-5)),D=ms.map(m=>{const M=hitung(j=>j.tanggal.startsWith(m));return[tot(grp(M,'Pendapatan')),tot(grp(M,'Beban'))]}),m2=Math.max(1,...D.flat());
  h+=`<div class=card><h3>Tren 6 Bulan</h3><div class=tren>${ms.map((m,i)=>`<div class=tc><div class=tb><i class=in style="height:${D[i][0]/m2*100}%"></i><i class=ou style="height:${D[i][1]/m2*100}%"></i></div><small>${m.slice(5)}</small></div>`).join('')}</div><p class=muted><span class=ok>■</span> Pendapatan &nbsp;<span class=err>■</span> Beban</p></div>`;
  return h;}
-function atBudget(){return `<div class=card><h3>Anggaran Bulanan</h3>${COA.filter(a=>a[2]=='Beban').map(a=>`<label class=bl>${a[1].replace('Beban ','')}<input type=number inputmode=numeric data-b="${a[0]}" value="${K.budget[a[0]]||''}" placeholder="0"></label>`).join('')}<button class=pri onclick="simpanBudget()">Simpan anggaran</button></div>`}
+function atBudget(){return `<div class=card><h3>Anggaran Bulanan</h3>${COA.filter(a=>a[2]=='Beban'&&a[0]!='5-196').map(a=>`<label class=bl>${a[1].replace('Beban ','')}<input type=number inputmode=numeric data-b="${a[0]}" value="${K.budget[a[0]]||''}" placeholder="0"></label>`).join('')}<button class=pri onclick="simpanBudget()">Simpan anggaran</button></div>`}
 function simpanBudget(){snap('Anggaran');K.budget={};document.querySelectorAll('[data-b]').forEach(e=>{if(+e.value>0)K.budget[e.dataset.b]=+e.value});simpan();toast('Anggaran tersimpan ✓')}
 /* ---------- CICILAN (jurnal dibuat otomatis oleh app) ---------- */
 /* ---------- SATU PINTU: tombol di tab lain hanya MENYIAPKAN isian di Catat ---------- */
@@ -146,7 +146,7 @@ let jf={q:'',dari:'',sampai:'',akun:'',min:'',max:''},edIdx=-1;
 function listJ(){const q=jf.q.toLowerCase(),L=K.jurnal.map((j,i)=>[j,i]).filter(([j])=>(!q||[j.keterangan,j.subkategori,j.item,j.merek,j.pihak,j.tujuan,j.tempat,j.kegiatan,j.catatan_lain,j.id_input,j.jumlah].join(' ').toLowerCase().includes(q))&&(!jf.dari||j.tanggal>=jf.dari)&&(!jf.sampai||j.tanggal<=jf.sampai)&&(!jf.akun||j.akun_debit==jf.akun||j.akun_kredit==jf.akun)&&(!(+jf.min)||j.jumlah>=+jf.min)&&(!(+jf.max)||j.jumlah<=+jf.max)).sort((a,b)=>a[0].tanggal<b[0].tanggal?1:a[0].tanggal>b[0].tanggal?-1:b[1]-a[1]);
  return `<p class=muted>${L.length} baris · total nominal ${rp(L.reduce((s,x)=>s+x[0].jumlah,0))}${L.length>100?' · menampilkan 100 terbaru':''}. Ketuk baris untuk mengedit.</p><ul class=list>${L.slice(0,100).map(([j,i])=>`<li onclick="editJ(${i})" style="cursor:pointer"><span>${j.tanggal.slice(2)} ${esc(j.keterangan)}${vTag(j)}<br><small>D ${j.akun_debit} · K ${j.akun_kredit}${j.pihak?' · '+esc(j.pihak):''}${j.tujuan?' · '+esc(j.tujuan):''}${j.item?' · '+esc(j.item):''}</small>${vMeta(j)}</span><b>${rp(j.jumlah)}</b></li>`).join('')||'<li>Tidak ada hasil</li>'}</ul>`}
 /* Penjaga duplikasi: satu catatan = satu transaksi. Baris dengan id catatan & isi yang sama dianggap ganda (subkategori tidak ikut dibandingkan). */
-function idxDup(){const m=new Set(),d=[];K.jurnal.forEach((j,i)=>{if(/^(SA-|CIC-)/.test(String(j.id_input)))return;const k=keyOf(j);if(m.has(k))d.push(i);else m.add(k)});return d}
+function idxDup(){const m=new Set(),d=[];K.jurnal.forEach((j,i)=>{if(/^(SA-|CIC-|DEP-)/.test(String(j.id_input)))return;const k=keyOf(j);if(m.has(k))d.push(i);else m.add(k)});return d}
 function bannerDup(){const d=idxDup();return d.length?`<div class=card><b class=err>⚠ ${d.length} baris jurnal ganda terdeteksi</b><p class=muted>Id catatan dan isinya sama persis (subkategori tidak dihitung). Satu catatan seharusnya hanya satu transaksi.</p><button class=pri onclick="hapusDup()">Hapus ${d.length} baris ganda</button></div>`:''}
 function hapusDup(){const d=new Set(idxDup());if(!d.size)return;ask('Hapus '+d.size+' baris ganda? Baris pertama dari tiap pasangan dipertahankan.',()=>{snap('Hapus baris ganda');K.jurnal=K.jurnal.filter((j,i)=>!d.has(i));simpan();show();toast(d.size+' baris ganda dihapus ✓')},0,'Hapus')}
 function jl(){const e=$('#jl');if(e)e.innerHTML=listJ()}

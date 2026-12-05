@@ -112,6 +112,15 @@ nav button .dot{position:absolute;margin:-14px 0 0 24px;width:9px;height:9px;bor
 .part{display:flex;align-items:center;gap:8px;justify-content:space-between;border:1px solid var(--line);border-radius:14px;padding:9px 12px;margin:6px 0;background:var(--bg2)}.part span{flex:1;min-width:0}.part button{margin:0;width:auto;min-height:38px}
 .warn{border:1px solid #f59e0b55;background:#f59e0b14;border-radius:14px;padding:10px 12px;margin-top:10px}.warn p{margin:8px 0}
 .dr{padding:8px 0;cursor:pointer;border-bottom:1px solid var(--line)}.dr:active{background:var(--pt)}.hpc{color:var(--p)}.sim{margin:8px 0}
+
+/* v20: Insight */
+.sub2{font-size:11.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--m);margin:12px 0 2px}
+.hint{margin:8px 0 6px;padding:9px 12px;border-radius:12px;background:var(--pt);font-size:13.5px}
+.chips[role=tablist]{margin:0 -14px 12px;padding:2px 14px 6px;scroll-snap-type:x proximity}.chips[role=tablist] .chip{scroll-snap-align:start;min-height:38px;font-size:13.5px}
+.seg em{display:none}
+@media(min-width:430px){.seg em{display:inline}}
+@media(orientation:portrait){.lapbar .mnav{transition:margin .2s,opacity .15s,max-height .2s;max-height:60px;overflow:hidden}.lapbar.kecil .mnav{max-height:0;margin:0;opacity:0;pointer-events:none}.lapbar.kecil{padding-top:6px}}
+.chip{min-height:40px}
 [hidden]{display:none!important}
 
 /* ===== v11: visual laporan & kategori ===== */
@@ -120,8 +129,8 @@ button:focus-visible,summary:focus-visible,.dr:focus-visible,input:focus-visible
 .lapbar{position:sticky;top:var(--hh);z-index:15;margin:-14px -14px 12px;padding:10px 14px 8px;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
 .lapbar .mnav{margin-bottom:8px}.lapbar .mnav input{min-height:40px;padding:6px 10px}.lapbar .mnav button{min-height:40px;width:42px}
 .lapbar .mnav button.now{width:auto;padding:0 12px;font-size:12.5px;background:var(--pt);color:var(--p);border:0;border-radius:99px;min-height:34px}
-.seg{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;padding:3px;background:var(--c);border:1px solid var(--line);border-radius:14px}
-.seg button{margin:0;min-height:36px;padding:4px 2px;border:0;background:none;border-radius:11px;font-size:12.5px;color:var(--m);white-space:nowrap}
+.seg{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:3px;background:var(--c);border:1px solid var(--line);border-radius:14px}
+.seg button{margin:0;min-height:38px;padding:4px 1px;border:0;background:none;border-radius:11px;font-size:12px;letter-spacing:-.2px;min-width:0;color:var(--m);white-space:nowrap}
 .seg button.on{background:var(--p);color:#fff;box-shadow:0 4px 12px -6px var(--p)}
 .seg em{font-style:normal;font-size:10px;margin-left:4px;background:#ffffff33;border-radius:99px;padding:1px 5px}.seg button:not(.on) em{background:var(--pt);color:var(--p)}
 .lgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start}.lgrid>.card{margin:0}.lgrid1 .card{margin-bottom:0}
@@ -189,7 +198,7 @@ body.kb nav,body.kb #fab{display:none}
 @media (orientation:landscape) and (max-height:540px) and (min-width:900px){main{padding-left:calc(96px + env(safe-area-inset-left));margin-left:0}}
 </style></head>
 <body><header><h1><svg class=logo viewBox="0 0 512 512" width="32" height="32" role="img" aria-label="Logo Catat Oy!"><rect width="512" height="512" rx="112" fill="#fff"/><g transform="translate(-14 0)" fill="none" stroke-linecap="round"><path d="M340.3 185.3A110 110 0 1 0 340.3 326.7" stroke="#0f766e" stroke-width="54"/><path d="M412 178V286" stroke="#f59e0b" stroke-width="48"/><circle cx="412" cy="350" r="27" fill="#f59e0b" stroke="none"/></g></svg> Catat Oy! <span id=badge></span></h1><div id=ub><button id=sync class=ic onclick="show('tukar')" title="Sinkron dengan AI (ekspor / impor)" aria-label="Sinkron dengan AI">🔄<b id=sb hidden></b></button><button id=undo class=ic onclick="undo()" disabled title="Undo" aria-label="Undo">↩</button><button id=redo class=ic onclick="redo()" disabled title="Redo" aria-label="Redo">↪</button></div></header><main id="v"></main><nav id="nav" aria-label="Menu utama"></nav><button id=fab hidden aria-label="Catat transaksi baru" title="Catat transaksi baru" onclick="fabCatat()">+</button><div id=modal hidden></div><div id=toast></div>
-<script src="coa.js"></script><script src="audit.js"></script><script src="analisis.js"></script><script src="fitur.js"></script><script src="app.js"></script><script src="visual.js"></script><script src="insight.js"></script>
+<script src="coa.js"></script><script src="audit.js"></script><script src="analisis.js"></script><script src="fitur.js"></script><script src="app.js"></script><script src="visual.js"></script><script src="insight.js"></script><script src="akuntansi.js"></script>
 <script>
 /* ===== Navigasi baru (menimpa show() & hdr() dari app.js, logika bisnis tidak berubah) ===== */
 (function(){
